@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Board, ScheduleBlock, Task, Topic, emptyBoard } from "./types";
 import { autoConcluirBlocos, elapsedMs, isRunning, pauseBlock } from "./schedule";
+import { migrateBoard } from "./task-migrations";
 import {
   concluirBloco,
   concluirTarefa,
@@ -287,4 +288,44 @@ test("pausar um bloco encerrado não acrescenta tempo", () => {
   const b = bloco("x", { accumulatedMs: MIN, completedAt: iso("09:00") });
   assert.equal(pauseBlock(b, em("10:00").agoraMs).accumulatedMs, MIN);
   assert.equal(autoConcluirBlocos(quadro({ schedule: [b] }), em("10:00").agoraMs).mudou, false);
+});
+
+describe("teto de tempo do projeto", () => {
+  const comTeto = (over: Partial<Board> = {}) => quadro({ topics: [topico({ autoCompleteMinutes: 30 })], ...over });
+
+  test("app suspenso por horas: fecha no instante do teto, sem o tempo que ninguém trabalhou", () => {
+    const b = iniciarTarefa(comTeto(), "A", em("10:00")).board;
+    const r = autoConcluirBlocos(b, em("14:00").agoraMs).board;
+    assert.equal(r.schedule[0].completedAt, iso("10:30"));
+    assert.equal(r.schedule[0].accumulatedMs, 30 * MIN);
+    assert.equal(r.tasks[0].completedAt, iso("10:30"));
+  });
+
+  test("continuar depois do teto dá uma janela nova, e o total segue inteiro", () => {
+    let b = autoConcluirBlocos(iniciarTarefa(comTeto(), "A", em("10:00")).board, em("11:00").agoraMs).board;
+    b = iniciarTarefa(b, "A", em("12:00")).board;
+    assert.equal(autoConcluirBlocos(b, em("12:29").agoraMs).mudou, false);
+    assert.equal(tempo(b, "A", em("12:20")), 50);
+    b = autoConcluirBlocos(b, em("13:00").agoraMs).board;
+    assert.equal(b.schedule[0].completedAt, iso("12:30"));
+    assert.equal(b.schedule[0].accumulatedMs, 60 * MIN);
+    assert.equal(b.schedule[0].plannedMinutes, 30);
+  });
+
+  test("pausar e continuar não renova a janela", () => {
+    let b = iniciarTarefa(comTeto(), "A", em("10:00")).board;
+    b = pararTarefas(b, ["A"], em("10:20").agoraMs);
+    b = iniciarTarefa(b, "A", em("11:00")).board;
+    assert.equal(b.schedule[0].limiteDesdeMs, undefined);
+    assert.equal(autoConcluirBlocos(b, em("12:00").agoraMs).board.schedule[0].completedAt, iso("11:10"));
+  });
+
+  test("a janela nova sobrevive à leitura do quadro salvo", () => {
+    const salvo = migrateBoard({
+      ...comTeto(),
+      schedule: [bloco("a", { accumulatedMs: 30 * MIN, limiteDesdeMs: 30 * MIN })],
+    });
+    assert.equal(salvo.schedule[0].limiteDesdeMs, 30 * MIN);
+    assert.equal(migrateBoard({ ...comTeto(), schedule: [{ ...bloco("a"), limiteDesdeMs: "x" }] }).schedule[0].limiteDesdeMs, undefined);
+  });
 });

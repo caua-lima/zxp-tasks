@@ -1,7 +1,7 @@
 import { Board, ScheduleBlock, Sessao } from "./types";
 import { aplicarMetasDoBloco } from "./metas";
 import { concluirTarefaNoBoard } from "./task-completion";
-import { todayISO } from "./date-utils";
+import { localDayOf } from "./date-utils";
 
 export const MINUTE_MS = 60_000;
 
@@ -498,8 +498,25 @@ export function completedBlockData(minutosGastos: number, nowIso: string) {
 }
 
 /**
+ * Instante em que o bloco rodando bate no teto do projeto, ou `null` sem teto.
+ *
+ * Quem continuou depois de já ter batido (`limiteDesdeMs`) tem o teto contado
+ * dali em diante; o que foi feito antes não consome a janela nova.
+ */
+export function instanteDoLimite(block: ScheduleBlock, minutos: number | undefined): number | null {
+  if (!minutos || !isRunning(block)) return null;
+  const inicio = Date.parse(block.startedAt!);
+  if (Number.isNaN(inicio)) return null;
+  const usado = Math.max(0, block.accumulatedMs - (block.limiteDesdeMs ?? 0));
+  return inicio + Math.max(0, minutos * MINUTE_MS - usado);
+}
+
+/**
  * Fecha sozinho um bloco que passou do teto de tempo do PROJETO — "pedido de
  * agência não passa de 30 min, se chegou lá é porque esqueci de concluir".
+ *
+ * Fecha NO INSTANTE do teto, não no da checagem: com o app suspenso por três
+ * horas, as três horas entrariam como trabalho que ninguém fez.
  *
  * Só bloco de trabalho (não intervalo) rodando de verdade entra na checagem;
  * sem `topicId` não há de onde ler o teto. Idempotente como
@@ -509,28 +526,29 @@ export function autoConcluirBlocos(
   board: Board,
   now: number = Date.now()
 ): { board: Board; mudou: boolean } {
-  const nowIso = new Date(now).toISOString();
-  const dia = todayISO();
   let atual = board;
   let mudou = false;
 
   for (const block of board.schedule) {
-    if (block.isBreak || !block.topicId || !isRunning(block)) continue;
-    const limite = atual.topics.find((t) => t.id === block.topicId)?.autoCompleteMinutes;
-    if (!limite || elapsedMs(block, now) < limite * MINUTE_MS) continue;
+    if (block.isBreak || !block.topicId) continue;
+    const limite = board.topics.find((t) => t.id === block.topicId)?.autoCompleteMinutes;
+    const fim = instanteDoLimite(block, limite);
+    if (fim === null || fim > now) continue;
 
     mudou = true;
+    const fimIso = new Date(fim).toISOString();
+    const dia = localDayOf(fimIso);
     atual = {
       ...atual,
-      schedule: atual.schedule.map((x) => (x.id === block.id ? completeBlock(x, nowIso) : x)),
+      schedule: atual.schedule.map((x) => (x.id === block.id ? completeBlock(x, fimIso) : x)),
     };
     // Mesma função de conclusão dos outros caminhos — sem isso, uma tarefa
     // recorrente concluída sozinha por tempo nunca gerava a próxima.
-    if (block.taskId) atual = concluirTarefaNoBoard(atual, block.taskId, nowIso, dia);
+    if (block.taskId) atual = concluirTarefaNoBoard(atual, block.taskId, fimIso, dia);
     atual = aplicarMetasDoBloco(atual, block, dia);
   }
 
-  return mudou ? { board: atual, mudou } : { board, mudou };
+  return { board: atual, mudou };
 }
 
 /** Minutos padrão de um intervalo — o "10 minutinhos off". */
