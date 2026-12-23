@@ -31,14 +31,14 @@ export function TempoDaTarefa({
   const total = tempo.relogioMs + tempo.semHorarioMs;
   if (total === 0 && !correndo) return null;
   return (
-    <p className={`flex items-center gap-1.5 text-xs text-[var(--muted)] ${className}`}>
-      {correndo && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
+    <span className={`flex items-center gap-1.5 text-xs text-[var(--muted)] ${className}`}>
+      {correndo && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[var(--gelo)]" />}
       <strong
-        className={`font-semibold tabular-nums ${correndo ? "text-[var(--accent)]" : "text-[var(--foreground)]"}`}
+        className={`font-semibold tabular-nums ${correndo ? "text-[var(--gelo)]" : "text-[var(--foreground)]"}`}
       >
         {formatDuration(total)}
       </strong>
       {!feita && ROTULO[execucao.estado]}
-    </p>
+    </span>
   );
 }

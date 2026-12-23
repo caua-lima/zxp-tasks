@@ -452,6 +452,7 @@ export function ProjectView({ topicId }: { topicId: string }) {
             <TaskRow
               task={nextAction}
               topic={topic}
+              semProjeto
               onOpen={() => open(nextAction)}
               onComplete={() => complete(nextAction)}
             />
@@ -471,6 +472,7 @@ export function ProjectView({ topicId }: { topicId: string }) {
                 key={task.id}
                 task={task}
                 topic={topic}
+                semProjeto
                 onOpen={() => open(task)}
                 onComplete={() => complete(task)}
               />
@@ -487,6 +489,7 @@ export function ProjectView({ topicId }: { topicId: string }) {
                 key={task.id}
                 task={task}
                 topic={topic}
+                semProjeto
                 onOpen={() => open(task)}
                 onComplete={() => complete(task)}
               />

@@ -263,6 +263,7 @@ function HomeInner() {
           {view === "today" && (
             <TodayView
               onOpenProjects={() => setView("goals")}
+              onAbrirCronograma={() => setView("schedule")}
               priorityFilter={filters.priority ?? null}
               searchTerm={filters.search ?? ""}
             />
