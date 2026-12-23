@@ -31,11 +31,11 @@ export function SeletorModo({ modo }: { modo: ModoContagem }) {
             replace
             aria-current={ativo ? "page" : undefined}
             className={`flex min-h-12 flex-col items-center justify-center rounded-xl px-3 py-2 text-center transition-colors ${
-              ativo ? "bg-brand text-brand-ink shadow-md shadow-brand/20" : "text-suave active:bg-white/[0.06]"
+              ativo ? "bg-brand text-brand-ink" : "text-suave active:bg-white/[0.06]"
             }`}
           >
             <span className="text-[14px] leading-tight font-semibold">{o.rotulo}</span>
-            <span className={`text-[11px] leading-tight ${ativo ? "text-brand-ink/70" : "text-fantasma"}`}>
+            <span className={`text-[12px] leading-tight ${ativo ? "text-brand-ink/70" : "text-fantasma"}`}>
               {o.dica}
             </span>
           </Link>
