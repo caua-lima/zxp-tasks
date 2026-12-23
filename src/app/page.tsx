@@ -268,7 +268,10 @@ function HomeInner() {
               do projeto). Repetir o recorte aqui seria a mesma tela duas
               vezes, só que com menos contexto em volta. */}
           {view === "mindmap" && (
-            <MindMap topicId={null} filters={filters} sortKey={sortKey} />
+            // O mapa se mede pela área livre, e quem rola não dá altura aos filhos.
+            <div className="absolute inset-0">
+              <MindMap topicId={null} filters={filters} sortKey={sortKey} />
+            </div>
           )}
           {view === "review" && <WeeklyReview />}
           {view === "report" && <RelatorioView />}

@@ -6,9 +6,10 @@ import { Task, Topic } from "@/lib/types";
 import { SortKey, TaskFilters, filterTasks, sortTasks } from "@/lib/task-filters";
 import { checklistProgress, isTaskOverdue, taskBelongsToTopic } from "@/lib/task-utils";
 import { PRIORITY_COLOR, PRIORITY_LABEL } from "@/lib/priority";
-import { formatDateShort } from "@/lib/date-utils";
+import { formatDateShort, todayISO } from "@/lib/date-utils";
 import { FUNDO, MARCA_AZUL } from "@/lib/marca";
 import { TaskModal } from "./TaskModal";
+import { Icone } from "./ui/Icone";
 
 const STATUS_LABEL: Record<string, string> = {
   todo: "A fazer",
@@ -36,16 +37,19 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 /** Distância vertical entre duas tarefas da mesma coluna. */
-const ESPACO_LINHA = 52;
+const ESPACO_LINHA = 62;
 /** Respiro entre as faixas de dois tópicos do mesmo lado. */
 const ESPACO_ENTRE_GRUPOS = 56;
 /** Distância horizontal do hub até o tópico e do tópico até suas tarefas. */
-const DISTANCIA_TOPICO = 200;
-const DISTANCIA_TAREFA = 250;
+const DISTANCIA_TOPICO = 210;
+const DISTANCIA_TAREFA = 270;
 
 /** Caixa dos nós, usada pra calcular o enquadramento inicial. */
-const CARTAO = { w: 156, h: 38 };
-const PILULA = { w: 148, h: 42 };
+const CARTAO = { w: 196, h: 48 };
+const PILULA = { w: 164, h: 42 };
+/** Mais estreito que isto, o mapa inteiro só cabe ilegível: abre em lista. */
+const LARGURA_DO_MAPA = 640;
+const ZOOM = { min: 0.3, max: 2.5, passo: 0.15 };
 
 /** Acima disso o SVG vira sopa; melhor pedir filtro do que desenhar tudo. */
 const MAX_NODES = 60;
@@ -66,8 +70,11 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
   const { topics, tasks: allTasks } = useApp();
   const [modalTask, setModalTask] = useState<Task | null>(null);
   const [transform, setTransform] = useState({ x: 0, y: 0, scale: 1 });
-  const [asList, setAsList] = useState(false);
-  const dragState = useRef<{ x: number; y: number } | null>(null);
+  /** `null` = ninguém escolheu ainda, vale o que a largura pede. */
+  const [escolha, setEscolha] = useState<"mapa" | "lista" | null>(null);
+  const dragState = useRef<{ x: number; y: number; inicioX: number; inicioY: number } | null>(null);
+  /** Soltar o arrasto em cima de um cartão não é clicar nele. */
+  const arrastou = useRef(false);
 
   /**
    * O mapa desenha em pixels absolutos (sem viewBox) centrado no meio do
@@ -99,12 +106,18 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
     };
   }, []);
 
+  const visibleTopics = useMemo(
+    () => topics.filter((t) => (topicId ? t.id === topicId : !t.archivedAt && !t.deletedAt)),
+    [topics, topicId]
+  );
+  const asList = (escolha ?? (center.x * 2 < LARGURA_DO_MAPA ? "lista" : "mapa")) === "lista";
+
   const tasks = useMemo(
-    () => filterTasks(allTasks, { ...filters, topicId }),
-    [allTasks, filters, topicId]
+    () =>
+      filterTasks(allTasks, { ...filters, topicId }).filter((t) => visibleTopics.some((p) => taskBelongsToTopic(t, p.id))),
+    [allTasks, filters, topicId, visibleTopics]
   );
 
-  const visibleTopics = topicId ? topics.filter((t) => t.id === topicId) : topics;
   const tooMany = tasks.length > MAX_NODES;
 
   /**
@@ -227,14 +240,14 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
     }
 
     const larguraUtil = Math.max(1, center.x * 2 - 32);
-    const alturaUtil = Math.max(1, center.y * 2 - 96); // barra de ações + legenda
+    const alturaUtil = Math.max(1, center.y * 2 - 120); // barra de ações + legenda
     const escala = Math.min(
       1,
       larguraUtil / Math.max(1, maxX - minX),
       alturaUtil / Math.max(1, maxY - minY)
     );
     // Abaixo disso o texto do cartão vira borrão; melhor caber por arrasto.
-    const scale = Math.max(0.3, escala);
+    const scale = Math.max(ZOOM.min, escala);
 
     const cx = (minX + maxX) / 2;
     const cy = (minY + maxY) / 2;
@@ -256,15 +269,19 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
   }, [chaveEnquadramento, enquadramento]);
 
   function onPointerDown(e: React.PointerEvent) {
-    dragState.current = { x: e.clientX - transform.x, y: e.clientY - transform.y };
+    arrastou.current = false;
+    dragState.current = {
+      x: e.clientX - transform.x,
+      y: e.clientY - transform.y,
+      inicioX: e.clientX,
+      inicioY: e.clientY,
+    };
   }
   function onPointerMove(e: React.PointerEvent) {
-    if (!dragState.current) return;
-    setTransform((t) => ({
-      ...t,
-      x: e.clientX - dragState.current!.x,
-      y: e.clientY - dragState.current!.y,
-    }));
+    const d = dragState.current;
+    if (!d) return;
+    if (Math.hypot(e.clientX - d.inicioX, e.clientY - d.inicioY) > 5) arrastou.current = true;
+    if (arrastou.current) setTransform((t) => ({ ...t, x: e.clientX - d.x, y: e.clientY - d.y }));
   }
   function onPointerUp() {
     dragState.current = null;
@@ -311,10 +328,10 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
       `<text x="${pad}" y="30" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="${COR.texto}">ZXP Tasks</text>`
     );
     const subtitulo = topicId && visibleTopics[0]
-      ? `Mapa mental — ${visibleTopics[0].name}`
-      : "Mapa mental — todos os projetos";
+      ? `Mapa mental: ${visibleTopics[0].name}`
+      : "Mapa mental: todos os projetos";
     partes.push(
-      `<text x="${pad}" y="49" font-family="Arial, sans-serif" font-size="11" fill="${COR.apoio}">${esc(
+      `<text x="${pad}" y="49" font-family="Arial, sans-serif" font-size="12" fill="${COR.apoio}">${esc(
         subtitulo
       )} · ${new Date().toLocaleDateString("pt-BR")}</text>`
     );
@@ -350,12 +367,12 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
         );
       });
 
-      partes.push(`<rect x="${x - 74}" y="${y - 21}" width="148" height="42" rx="21" fill="${t.color}"/>`);
+      partes.push(`<rect x="${x - PILULA.w / 2}" y="${y - PILULA.h / 2}" width="${PILULA.w}" height="${PILULA.h}" rx="21" fill="${t.color}"/>`);
       partes.push(
-        `<text x="${x - 6}" y="${y + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="600" fill="${COR.tinta}">${esc(truncar(t.name, 16))}</text>`
+        `<text x="${x - 8}" y="${y + 5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="${COR.tinta}">${esc(truncar(t.name, 16))}</text>`
       );
       partes.push(
-        `<text x="${x + 58}" y="${y + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" font-weight="600" fill="${COR.tinta}">${topicTasks.length}</text>`
+        `<text x="${x + PILULA.w / 2 - 18}" y="${y + 5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="600" fill="${COR.tinta}">${topicTasks.length}</text>`
       );
 
       topicTasks.forEach((task) => {
@@ -366,15 +383,15 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
         const overdue = isTaskOverdue(task);
         const op = task.completedAt ? 0.55 : 1;
         partes.push(
-          `<rect x="${tx - 78}" y="${ty - 19}" width="156" height="38" rx="9" fill="${COR.cartao}" stroke="${overdue ? COR.risco : COR.borda}" stroke-width="${overdue ? 2 : 1}" opacity="${op}"/>`
+          `<rect x="${tx - CARTAO.w / 2}" y="${ty - CARTAO.h / 2}" width="${CARTAO.w}" height="${CARTAO.h}" rx="10" fill="${COR.cartao}" stroke="${overdue ? COR.risco : COR.borda}" stroke-width="${overdue ? 2 : 1}" opacity="${op}"/>`
         );
-        partes.push(`<rect x="${tx - 78}" y="${ty - 19}" width="4" height="38" fill="${PRIORITY_COLOR[task.priority]}" opacity="${op}"/>`);
-        partes.push(`<circle cx="${tx - 63}" cy="${ty - 4}" r="3" fill="${STATUS_COLOR[task.status]}"/>`);
+        partes.push(`<rect x="${tx - CARTAO.w / 2}" y="${ty - CARTAO.h / 2 + 10}" width="4" height="${CARTAO.h - 20}" fill="${PRIORITY_COLOR[task.priority]}" opacity="${op}"/>`);
+        partes.push(`<circle cx="${tx - 81}" cy="${ty + 10}" r="3.5" fill="${STATUS_COLOR[task.status]}"/>`);
         partes.push(
-          `<text x="${tx - 55}" y="${ty - 1}" font-family="Arial, sans-serif" font-size="10.5" fill="${COR.texto}" opacity="${op}">${esc(truncar(task.title, 20))}</text>`
+          `<text x="${tx - 85}" y="${ty - 3}" font-family="Arial, sans-serif" font-size="13" fill="${COR.texto}" opacity="${op}">${esc(truncar(task.title, 24))}</text>`
         );
         partes.push(
-          `<text x="${tx - 55}" y="${ty + 12}" font-family="Arial, sans-serif" font-size="8.5" fill="${COR.apoio}">${esc(STATUS_LABEL[task.status])}</text>`
+          `<text x="${tx - 72}" y="${ty + 14}" font-family="Arial, sans-serif" font-size="11" fill="${overdue ? COR.risco : COR.apoio}">${esc(STATUS_LABEL[task.status])}${overdue ? ", atrasada" : ""}</text>`
         );
       });
     });
@@ -384,12 +401,12 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
     Object.entries(STATUS_LABEL).forEach(([key, lbl]) => {
       partes.push(`<circle cx="${lx}" cy="${ly}" r="4" fill="${STATUS_COLOR[key]}"/>`);
       partes.push(
-        `<text x="${lx + 10}" y="${ly + 4}" font-family="Arial, sans-serif" font-size="10" fill="${COR.texto}">${lbl}</text>`
+        `<text x="${lx + 10}" y="${ly + 4}" font-family="Arial, sans-serif" font-size="12" fill="${COR.texto}">${lbl}</text>`
       );
-      lx += 92;
+      lx += 96;
     });
     partes.push(
-      `<text x="${w - pad}" y="${h - 16}" text-anchor="end" font-family="Arial, sans-serif" font-size="9" fill="${COR.apoio}">ZXP Solutions</text>`
+      `<text x="${w - pad}" y="${h - 16}" text-anchor="end" font-family="Arial, sans-serif" font-size="11" fill="${COR.apoio}">ZXP Solutions</text>`
     );
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${partes.join("")}</svg>`;
@@ -397,100 +414,99 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `mapa-mental-zxp-${new Date().toISOString().slice(0, 10)}.svg`;
+    a.download = `mapa-mental-zxp-${todayISO()}.svg`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
   }
 
-  if (topics.length === 0) {
+  if (visibleTopics.length === 0) {
     return (
-      <div className="flex h-full items-center justify-center p-6 text-center text-sm text-[var(--muted)]">
-        Crie um tópico e algumas tarefas pra ver o mapa mental.
+      <div className="flex h-full items-center justify-center p-6 text-center text-[15px] text-[var(--muted)]">
+        Crie um projeto e algumas tarefas pra ver o mapa mental.
       </div>
     );
   }
+  const aproximar = (delta: number) =>
+    setTransform((t) => ({ ...t, scale: Math.min(ZOOM.max, Math.max(ZOOM.min, t.scale + delta)) }));
 
   return (
     <div
       ref={containerRef}
       className="relative h-full w-full overflow-hidden bg-[radial-gradient(circle,_rgba(172,229,255,0.08)_1px,_transparent_1px)] bg-[length:20px_20px]"
     >
-      <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1">
-        <button
-          onClick={() => setAsList((v) => !v)}
-          className="min-h-[36px] rounded-md bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] shadow hover:bg-[var(--surface2)]"
-        >
+      <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1.5">
+        <button type="button" onClick={() => setEscolha(asList ? "mapa" : "lista")} className="botao botao-menor">
+          <Icone nome={asList ? "mapa" : "relatorio"} tamanho={16} />
           {asList ? "Ver mapa" : "Ver em lista"}
         </button>
         <button
+          type="button"
           onClick={baixarMapa}
-          title="Baixa um arquivo .svg do mapa — abre em qualquer visualizador de imagem e imprime nítido em qualquer tamanho"
-          className="min-h-[36px] rounded-md bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] shadow hover:bg-[var(--surface2)]"
+          title="Baixa o mapa em SVG, que imprime nítido em qualquer tamanho"
+          className="botao botao-menor"
         >
-          ⭳ Baixar
+          <Icone nome="baixar" tamanho={16} />
+          Baixar
         </button>
         {!asList && (
           <>
-            <button
-              onClick={() => setTransform((t) => ({ ...t, scale: Math.min(2.5, t.scale + 0.15) }))}
-              aria-label="Aproximar"
-              className="min-h-[36px] rounded-md bg-[var(--surface)] px-2.5 text-sm font-medium text-[var(--foreground)] shadow hover:bg-[var(--surface2)]"
-            >
-              +
+            <button type="button" onClick={() => aproximar(-ZOOM.passo)} aria-label="Afastar" title="Afastar" className="botao botao-menor px-2.5">
+              <Icone nome="menos" tamanho={18} />
             </button>
-            <button
-              onClick={() => setTransform((t) => ({ ...t, scale: Math.max(0.4, t.scale - 0.15) }))}
-              aria-label="Afastar"
-              className="min-h-[36px] rounded-md bg-[var(--surface)] px-2.5 text-sm font-medium text-[var(--foreground)] shadow hover:bg-[var(--surface2)]"
-            >
-              −
+            <button type="button" onClick={() => aproximar(ZOOM.passo)} aria-label="Aproximar" title="Aproximar" className="botao botao-menor px-2.5">
+              <Icone nome="adicionar" tamanho={18} />
             </button>
-            <button
-              onClick={() => setTransform(enquadramento)}
-              className="min-h-[36px] rounded-md bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--foreground)] shadow hover:bg-[var(--surface2)]"
-            >
-              Resetar
+            <button type="button" onClick={() => setTransform(enquadramento)} className="botao botao-menor">
+              Enquadrar
             </button>
           </>
         )}
       </div>
 
       {tooMany && !asList && (
-        <p className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-md bg-[var(--surface)] px-3 py-1.5 text-center text-[11px] text-[var(--warning)] shadow">
-          Este tópico tem muitas tarefas. Mostrando {MAX_NODES} de {tasks.length} — use
-          filtros para explorar.
+        <p className="absolute inset-x-3 top-16 z-10 mx-auto w-fit rounded-xl bg-[var(--surface2)] px-3 py-1.5 text-center text-sm text-[var(--warning)]">
+          Mostrando {MAX_NODES} de {tasks.length} tarefas. A lista mostra todas.
         </p>
       )}
 
       {asList ? (
-        <div className="h-full overflow-y-auto p-4 pt-16">
-          <ul className="mx-auto max-w-2xl space-y-2">
+        <div className="h-full overflow-y-auto p-3 pb-16 pt-16">
+          <ul className="mx-auto max-w-3xl space-y-2">
             {sortTasks(tasks, sortKey).map((task) => {
               const topic = topics.find((t) => t.id === task.topicId);
               const { done, total } = checklistProgress(task);
+              const overdue = isTaskOverdue(task);
               return (
                 <li key={task.id}>
                   <button
+                    type="button"
                     onClick={() => setModalTask(task)}
-                    className="flex min-h-[44px] w-full items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-left"
+                    className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-2xl bg-[var(--surface2)] px-3 py-2.5 text-left transition-colors duration-150 hover:bg-[var(--surface3)]"
                   >
                     <span
-                      className="h-2 w-2 shrink-0 rounded-full"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full"
                       style={{ backgroundColor: STATUS_COLOR[task.status] }}
                       aria-hidden="true"
                     />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm text-[var(--foreground)]">
-                        {task.title}
-                      </span>
-                      <span className="text-[11px] text-[var(--muted)]">
-                        {topic?.name} · {STATUS_LABEL[task.status]} ·{" "}
-                        {PRIORITY_LABEL[task.priority]}
-                        {task.dueDate && ` · ${formatDateShort(task.dueDate)}`}
-                        {total > 0 && ` · ${done}/${total}`}
-                        {isTaskOverdue(task) && " · atrasada"}
+                      <span className="block break-words text-[15px] text-[var(--foreground)]">{task.title}</span>
+                      <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs tabular-nums text-[var(--muted)]">
+                        <span>{STATUS_LABEL[task.status]}</span>
+                        {!topicId && topic && <span>{topic.name}</span>}
+                        <span>{PRIORITY_LABEL[task.priority]}</span>
+                        {task.dueDate && (
+                          <span className={overdue ? "text-[var(--danger)]" : undefined}>
+                            {overdue && "Atrasada, "}
+                            {formatDateShort(task.dueDate)}
+                          </span>
+                        )}
+                        {total > 0 && (
+                          <span>
+                            {done} de {total} passos
+                          </span>
+                        )}
                       </span>
                     </span>
                   </button>
@@ -498,9 +514,7 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
               );
             })}
             {tasks.length === 0 && (
-              <li className="text-center text-sm text-[var(--muted)]">
-                Nenhuma tarefa com os filtros atuais.
-              </li>
+              <li className="py-6 text-center text-[15px] text-[var(--muted)]">Nenhuma tarefa com os filtros atuais.</li>
             )}
           </ul>
         </div>
@@ -516,21 +530,6 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
         >
           <g transform={`translate(${transform.x}, ${transform.y}) scale(${transform.scale})`}>
             <g transform={`translate(${center.x}, ${center.y})`}>
-              {!topicId && (
-                <>
-                  <circle r={44} fill="var(--accent)" />
-                  <text
-                    textAnchor="middle"
-                    dy="5"
-                    fontSize={13}
-                    fontWeight={600}
-                    fill="var(--accent-ink)"
-                  >
-                    ZXP
-                  </text>
-                </>
-              )}
-
               {visibleTopics.map((topic) => {
                 const node = layout.topicNodes.get(topic.id);
                 if (!node) return null;
@@ -566,19 +565,19 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
 
                     <g transform={`translate(${node.x}, ${node.y})`}>
                       <rect
-                        x={-74}
-                        y={-21}
-                        width={148}
-                        height={42}
+                        x={-PILULA.w / 2}
+                        y={-PILULA.h / 2}
+                        width={PILULA.w}
+                        height={PILULA.h}
                         rx={21}
                         fill={topic.color}
                       />
-                      <foreignObject x={-74} y={-21} width={148} height={42}>
+                      <foreignObject x={-PILULA.w / 2} y={-PILULA.h / 2} width={PILULA.w} height={PILULA.h}>
                         <div className="flex h-full w-full items-center justify-center gap-1.5 px-3 text-center">
-                          <span className="truncate font-[family-name:var(--font-display)] text-[12px] font-semibold text-[var(--accent-ink)]">
+                          <span className="truncate font-[family-name:var(--font-display)] text-[13px] font-semibold text-[var(--accent-ink)]">
                             {topic.name}
                           </span>
-                          <span className="shrink-0 rounded-full bg-[var(--accent-ink)]/15 px-1.5 text-[10px] font-semibold tabular-nums text-[var(--accent-ink)]">
+                          <span className="shrink-0 rounded-full bg-[var(--accent-ink)]/15 px-1.5 text-xs font-semibold tabular-nums text-[var(--accent-ink)]">
                             {topicTasks.length}
                           </span>
                         </div>
@@ -595,10 +594,12 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
                           key={task.id}
                           transform={`translate(${tNode.x}, ${tNode.y})`}
                           className="cursor-pointer"
-                          onClick={() => setModalTask(task)}
+                          onClick={() => {
+                            if (!arrastou.current) setModalTask(task);
+                          }}
                         >
                           <title>
-                            {task.title} — {STATUS_LABEL[task.status]},{" "}
+                            {task.title}: {STATUS_LABEL[task.status]},{" "}
                             {PRIORITY_LABEL[task.priority]}
                             {task.dueDate ? `, prazo ${formatDateShort(task.dueDate)}` : ""}
                             {overdue ? ", atrasada" : ""}
@@ -611,41 +612,37 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
                             atraso — cor nunca sozinha, sempre com texto.
                           */}
                           <rect
-                            x={-78}
-                            y={-19}
-                            width={156}
-                            height={38}
-                            rx={9}
+                            x={-CARTAO.w / 2}
+                            y={-CARTAO.h / 2}
+                            width={CARTAO.w}
+                            height={CARTAO.h}
+                            rx={10}
                             fill="var(--surface2)"
                             stroke={overdue ? "var(--danger)" : "var(--border)"}
                             strokeWidth={overdue ? 2 : 1}
                             opacity={task.completedAt ? 0.55 : 1}
                           />
-                          <path
-                            d="M -78 -10 L -78 10 A 9 9 0 0 1 -78 -10 Z"
-                            fill={PRIORITY_COLOR[task.priority]}
-                          />
                           <rect
-                            x={-78}
-                            y={-19}
+                            x={-CARTAO.w / 2}
+                            y={-CARTAO.h / 2 + 10}
                             width={4}
-                            height={38}
+                            height={CARTAO.h - 20}
                             fill={PRIORITY_COLOR[task.priority]}
                             opacity={task.completedAt ? 0.5 : 1}
                           />
-                          <foreignObject x={-72} y={-19} width={148} height={38}>
+                          <foreignObject x={-CARTAO.w / 2 + 6} y={-CARTAO.h / 2} width={CARTAO.w - 8} height={CARTAO.h}>
                             <div
                               className="pointer-events-none flex h-full flex-col justify-center px-2"
                               style={{ opacity: task.completedAt ? 0.6 : 1 }}
                             >
                               <span
-                                className={`truncate text-[11px] font-medium leading-tight text-[var(--foreground)] ${
+                                className={`truncate text-[13px] font-medium leading-tight text-[var(--foreground)] ${
                                   task.completedAt ? "line-through" : ""
                                 }`}
                               >
                                 {task.title}
                               </span>
-                              <span className="flex items-center gap-1 truncate text-[9px] leading-tight text-[var(--muted)]">
+                              <span className="flex items-center gap-1 truncate text-[11px] leading-snug text-[var(--muted)]">
                                 <span
                                   className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
                                   style={{ backgroundColor: STATUS_COLOR[task.status] }}
@@ -674,23 +671,37 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
                   </g>
                 );
               })}
+
+              {/* Por último, pra as ligações passarem por trás do nome. */}
+              {!topicId && (
+                <>
+                  <circle r={44} fill="var(--accent)" />
+                  <text
+                    textAnchor="middle"
+                    dy="5"
+                    fontSize={13}
+                    fontWeight={600}
+                    fill="var(--accent-ink)"
+                  >
+                    ZXP
+                  </text>
+                </>
+              )}
             </g>
           </g>
         </svg>
       )}
 
-      <div className="absolute bottom-3 left-3 flex flex-wrap gap-3 rounded-md bg-[var(--surface)]/90 px-3 py-1.5 text-[11px] font-medium text-[var(--foreground)] shadow backdrop-blur">
+      {!asList && (
+      <div className="pointer-events-none absolute bottom-3 left-3 flex flex-wrap gap-x-3 rounded-xl bg-[var(--surface2)] px-3 py-1.5 text-xs text-[var(--foreground)]">
         {Object.entries(STATUS_LABEL).map(([key, lbl]) => (
-          <div key={key} className="flex items-center gap-1">
-            <span
-              className="h-2 w-2 rounded-full"
-              style={{ backgroundColor: STATUS_COLOR[key] }}
-              aria-hidden="true"
-            />
+          <span key={key} className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: STATUS_COLOR[key] }} aria-hidden="true" />
             {lbl}
-          </div>
+          </span>
         ))}
       </div>
+      )}
 
       {modalTask && (
         <TaskModal
