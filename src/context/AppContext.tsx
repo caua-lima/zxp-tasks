@@ -33,7 +33,10 @@ import { avisosRestantesDoDia } from "@/lib/despertador";
 import { avisarDespertador } from "@/lib/notifications";
 import { skipOccurrence } from "@/lib/recurrence";
 import { todayISO } from "@/lib/date-utils";
+import { ehDono } from "@/lib/acessos";
+import { espelharProjeto } from "@/lib/ponte-market";
 import { useAuth } from "./AuthContext";
+import { EstadoDaPonte, usePonteMarket } from "./usePonteMarket";
 import {
   adotarComoBase,
   donoDoQuadroLocal,
@@ -87,6 +90,9 @@ interface AppContextValue {
   archiveTopic: (id: string) => void;
   restoreTopic: (id: string) => void;
   deleteTopic: (id: string) => void;
+  /** Liga/desliga o espelho do projeto na aba de Tarefas do ZXP Market. */
+  espelharNoMarket: (id: string, ligado: boolean) => void;
+  ponteMarket: EstadoDaPonte;
   /** Seções da barra lateral — de "Projetos"/"Trabalho" fixos a qualquer nome. */
   groups: Grupo[];
   addGroup: (name: string) => Grupo;
@@ -546,6 +552,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const espelharNoMarket = useCallback((id: string, ligado: boolean) => {
+    setBoard((b) => espelharProjeto(b, id, ligado));
+  }, []);
+  // "synced" = o quadro deste aparelho já foi juntado com o da nuvem e subiu.
+  const ponteMarket = usePonteMarket(board, setBoard, ready && ehDono(user) && syncStatus === "synced");
+
   const addTask = useCallback((input: NewTaskInput) => {
     const task = createTask(input, uuid(), new Date().toISOString());
     setBoard((b) => ({ ...b, tasks: [...b.tasks, task] }));
@@ -656,6 +668,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // concluída, a corrente de recorrência dela nasceria travada, sem
         // nunca gerar a primeira próxima ocorrência.
         recurrenceSpawned: false,
+        // Idem para a ligação com o Market: a cópia é outra tarefa.
+        market: undefined,
         createdAt: now,
         updatedAt: now,
       };
@@ -1259,6 +1273,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       archiveTopic,
       restoreTopic,
       deleteTopic,
+      espelharNoMarket,
+      ponteMarket,
       groups: board.groups ?? [],
       addGroup,
       renameGroup,
@@ -1319,6 +1335,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       archiveTopic,
       restoreTopic,
       deleteTopic,
+      espelharNoMarket,
+      ponteMarket,
       addGroup,
       renameGroup,
       deleteGroup,
