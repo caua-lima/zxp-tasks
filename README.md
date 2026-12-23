@@ -76,10 +76,12 @@ e as que estão atribuídas a ele no Market são a mesma lista: título, descri�
 status, prioridade, prazo e exclusão andam nos dois sentidos. As tarefas do resto
 do time nunca vêm para cá.
 
-- Mudou aqui: vai em ~2 segundos. Mudou lá: chega ao voltar para o app, ou em até
-  5 minutos com ele aberto.
-- Excluir aqui apaga lá só o que o próprio dono criou. O que outra pessoa pediu sai
-  só daqui.
+- Mudou aqui: vai em ~2 segundos. Mudou lá: chega ao voltar para o app, ou sozinho
+  com ele aberto (de 1 em 1 minuto; mais espaçado, até 5, com muitas tarefas).
+- Excluir em um lado exclui no outro, inclusive o que outra pessoa pediu. Aqui vai
+  para a lixeira; restaurar recria no Market.
+- Levar para outro projeto não é excluir: só sai do Market o que o dono criou.
+- Excluir o projeto inteiro desliga a união e não apaga nada no Market.
 - Checklist, recorrência, metas e tempo ficam só aqui.
 
 Na Vercel deste app: `ZXP_MARKET_URL` e `ZXP_PONTE_SEGREDO`. Na do ZXP Market: o
