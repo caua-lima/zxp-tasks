@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Area, Aviso, Botao, Brilho, Campo, Icone, Secao } from "@/mark/components/ui";
+import { Area, Aviso, Botao, Campo, Icone, Secao } from "@/mark/components/ui";
 import {
   CATEGORIAS,
   TONS,
@@ -13,6 +13,7 @@ import {
 } from "@/mark/lib/acompanhamento";
 import { etapasDoAcompanhamento, posicionar } from "@/mark/lib/progressao";
 import { duracaoExtenso, dataLonga } from "@/mark/lib/formato";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 /** Dados já serializados; `inicioTexto` é o relógio de parede no fuso do usuário. */
 export type AcompanhamentoDados = {
@@ -69,11 +70,11 @@ export function Acompanhamentos({
         <button
           type="button"
           onClick={() => setCriando((v) => !v)}
-          className="flex size-11 items-center justify-center rounded-full bg-brand text-2xl font-light text-brand-ink shadow-lg shadow-brand/25 transition-transform active:scale-95 active:bg-brand-escuro"
+          className="botao botao-primario botao-icone"
           aria-label={criando ? "Fechar" : "Novo acompanhamento"}
           aria-expanded={criando}
         >
-          {criando ? "×" : "+"}
+          <Traco nome={criando ? "fechar" : "adicionar"} />
         </button>
       </div>
 
@@ -117,7 +118,7 @@ export function Acompanhamentos({
 
       {arquivados.length > 0 && (
         <details className="mt-7">
-          <summary className="cursor-pointer text-[12px] font-semibold tracking-[0.12em] text-apagado uppercase">
+          <summary className="cursor-pointer text-[13px] text-apagado">
             Arquivados ({arquivados.length})
           </summary>
           <div className="mt-3 space-y-2">
@@ -151,7 +152,6 @@ function CartaoAcompanhamento({
       href={`/contagem/desde/${dados.id}`}
       className="cartao surge relative block overflow-hidden p-5 transition-colors active:bg-white/[0.04]"
     >
-      <Brilho />
       <div className="relative">
         <div className="flex items-start gap-3">
           <span
@@ -175,7 +175,7 @@ function CartaoAcompanhamento({
             >
               {t.heroi.valor}
             </p>
-            <p className="mt-1.5 text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+            <p className="mt-1.5 text-[13px] text-apagado">
               {t.heroi.unidade === "min" ? "minutos" : t.heroi.unidade}
             </p>
           </div>
@@ -202,7 +202,7 @@ function CartaoAcompanhamento({
               className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/8"
             >
               <div
-                className="h-full rounded-full bg-gradient-to-r from-brand-escuro to-brand"
+                className="h-full rounded-full bg-brand"
                 style={{ width: `${Math.max(2, pct)}%` }}
               />
             </div>
@@ -239,7 +239,7 @@ function LinhaArquivada({ dados, aoMudar }: { dados: AcompanhamentoDados; aoMuda
         type="button"
         onClick={restaurar}
         disabled={ocupado}
-        className="shrink-0 rounded-full border border-borda bg-white/[0.04] px-3 py-1.5 text-[12.5px] font-medium text-suave disabled:opacity-50"
+        className="botao botao-menor shrink-0"
       >
         Restaurar
       </button>
