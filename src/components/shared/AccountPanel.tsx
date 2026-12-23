@@ -28,7 +28,7 @@ function Aviso({ tipo, children }: { tipo: "erro" | "ok"; children: React.ReactN
       style={
         tipo === "erro"
           ? { color: "var(--danger)", backgroundColor: "var(--danger-bg)" }
-          : { color: "var(--success)", backgroundColor: "rgba(54,179,126,0.14)" }
+          : { color: "var(--success)", backgroundColor: "color-mix(in srgb, var(--success) 14%, transparent)" }
       }
     >
       {children}

@@ -153,7 +153,7 @@ export function CartaoDaSemana({
         // Fundo próprio, mais fundo que o da tela: numa foto o cartão precisa
         // se destacar do app em volta pra o recorte ficar óbvio.
         background:
-          "radial-gradient(120% 90% at 0% 0%, var(--accent-dim) 0%, transparent 55%), linear-gradient(160deg, var(--onyx-2) 0%, var(--onyx) 100%)",
+          "radial-gradient(120% 90% at 0% 0%, var(--accent-dim) 0%, transparent 55%), linear-gradient(160deg, var(--surface) 0%, var(--background) 100%)",
       }}
     >
       <span
@@ -193,7 +193,7 @@ export function CartaoDaSemana({
         <div className="mt-1.5 flex items-baseline gap-2">
           <span
             className="font-[family-name:var(--font-display)] text-[52px] font-bold leading-none tracking-tight tabular-nums text-[var(--accent)] sm:text-[64px]"
-            style={{ textShadow: "0 0 40px rgba(61, 139, 255, 0.28)" }}
+            style={{ textShadow: "0 0 40px color-mix(in srgb, var(--marca) 30%, transparent)" }}
           >
             {foco.valor}
           </span>
@@ -207,8 +207,8 @@ export function CartaoDaSemana({
                 color: variacao >= 0 ? "var(--success)" : "var(--muted)",
                 backgroundColor:
                   variacao >= 0
-                    ? "rgba(78, 175, 91, 0.14)"
-                    : "rgba(246, 243, 232, 0.10)",
+                    ? "color-mix(in srgb, var(--success) 14%, transparent)"
+                    : "var(--surface3)",
               }}
             >
               {variacao >= 0 ? "▲" : "▼"} {Math.abs(variacao)}%
@@ -264,7 +264,7 @@ export function CartaoDaSemana({
                   background: melhor
                     ? "linear-gradient(180deg, var(--focus) 0%, var(--accent) 100%)"
                     : feitoNoDia(d) > 0
-                      ? "linear-gradient(180deg, rgba(61, 139, 255, 0.6) 0%, rgba(61, 139, 255, 0.32) 100%)"
+                      ? "linear-gradient(180deg, color-mix(in srgb, var(--accent) 60%, transparent) 0%, color-mix(in srgb, var(--accent) 32%, transparent) 100%)"
                       : "var(--surface3)",
                 }}
               />
@@ -361,7 +361,7 @@ export function CartaoDaSemana({
       )}
 
       <p className="mt-6 border-t border-[var(--border)] pt-3 text-center text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-        ZXP Solutions · Onyx Blue
+        ZXP Solutions
       </p>
     </div>
   );

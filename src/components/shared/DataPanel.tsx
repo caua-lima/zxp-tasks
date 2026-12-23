@@ -205,7 +205,7 @@ export function DataPanel({ onClose }: { onClose: () => void }) {
               <button
                 onClick={() => setConfirmReplace(true)}
                 className="rounded-md px-3 py-1.5 text-sm font-medium"
-                style={{ backgroundColor: "var(--danger)", color: "#fff" }}
+                style={{ backgroundColor: "var(--danger)", color: "var(--danger-ink)" }}
               >
                 Substituir tudo
               </button>

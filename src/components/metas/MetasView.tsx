@@ -196,7 +196,7 @@ function CartaoDaMeta({
         {p.sequencia > 0 && (
           <span
             className="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums"
-            style={{ color: "var(--warning)", backgroundColor: "rgba(232, 145, 58, 0.14)" }}
+            style={{ color: "var(--warning)", backgroundColor: "color-mix(in srgb, var(--warning) 14%, transparent)" }}
             title="Dias seguidos batendo a meta"
           >
             🔥 {p.sequencia}

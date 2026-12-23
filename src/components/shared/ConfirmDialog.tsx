@@ -36,7 +36,7 @@ export function ConfirmDialog({
             className="rounded-md px-3 py-1.5 text-sm font-medium"
             style={
               danger
-                ? { backgroundColor: "var(--danger)", color: "#fff" }
+                ? { backgroundColor: "var(--danger)", color: "var(--danger-ink)" }
                 : { backgroundColor: "var(--accent)", color: "var(--accent-ink)" }
             }
           >

@@ -7,7 +7,7 @@ import { SortKey, TaskFilters, filterTasks, sortTasks } from "@/lib/task-filters
 import { checklistProgress, isTaskOverdue, taskBelongsToTopic } from "@/lib/task-utils";
 import { PRIORITY_COLOR, PRIORITY_LABEL } from "@/lib/priority";
 import { formatDateShort } from "@/lib/date-utils";
-import { MARCA_AZUL } from "@/lib/marca";
+import { FUNDO, MARCA_AZUL } from "@/lib/marca";
 import { TaskModal } from "./TaskModal";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -17,17 +17,22 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 /**
- * Cores de status, espelhando os tokens de `globals.css` (hex porque vão
- * direto no `fill` de um SVG).
- *
- * "Fazendo" passou a usar o azul de assinatura. Antes usava o laranja de
- * atenção, que significa "atrasado" em todo o resto do app — a mesma cor
- * dizendo duas coisas opostas na mesma tela.
+ * Os tokens de `globals.css` em hexadecimal: o arquivo exportado abre fora do
+ * app, onde `var()` não resolve. "Fazendo" é azul porque o âmbar já quer dizer
+ * "atrasado" no resto do app.
  */
+const COR = {
+  texto: "#F1F6FF",
+  apoio: "#ABBED7",
+  cartao: "#172840",
+  borda: "#6884A6",
+  risco: "#FF8995",
+  tinta: "#071528",
+};
 const STATUS_COLOR: Record<string, string> = {
-  todo: "#A5A49C",
-  doing: MARCA_AZUL,
-  done: "#4EAF5B",
+  todo: "#ABBED7",
+  doing: "#7BB8FF",
+  done: "#70D9AA",
 };
 
 /** Distância vertical entre duas tarefas da mesma coluna. */
@@ -301,15 +306,15 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
     const truncar = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
     const partes: string[] = [];
-    partes.push(`<rect width="${w}" height="${h}" fill="#10100E"/>`);
+    partes.push(`<rect width="${w}" height="${h}" fill="${FUNDO}"/>`);
     partes.push(
-      `<text x="${pad}" y="30" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="#F6F3E8">ZXP Tasks</text>`
+      `<text x="${pad}" y="30" font-family="Arial, sans-serif" font-size="18" font-weight="700" fill="${COR.texto}">ZXP Tasks</text>`
     );
     const subtitulo = topicId && visibleTopics[0]
       ? `Mapa mental — ${visibleTopics[0].name}`
       : "Mapa mental — todos os projetos";
     partes.push(
-      `<text x="${pad}" y="49" font-family="Arial, sans-serif" font-size="11" fill="rgba(246,243,232,0.65)">${esc(
+      `<text x="${pad}" y="49" font-family="Arial, sans-serif" font-size="11" fill="${COR.apoio}">${esc(
         subtitulo
       )} · ${new Date().toLocaleDateString("pt-BR")}</text>`
     );
@@ -324,7 +329,7 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
       });
       partes.push(`<circle cx="${offX}" cy="${offY}" r="44" fill="${MARCA_AZUL}"/>`);
       partes.push(
-        `<text x="${offX}" y="${offY + 5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="#10100E">ZXP</text>`
+        `<text x="${offX}" y="${offY + 5}" text-anchor="middle" font-family="Arial, sans-serif" font-size="13" font-weight="600" fill="${COR.tinta}">ZXP</text>`
       );
     }
 
@@ -347,10 +352,10 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
 
       partes.push(`<rect x="${x - 74}" y="${y - 21}" width="148" height="42" rx="21" fill="${t.color}"/>`);
       partes.push(
-        `<text x="${x - 6}" y="${y + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="600" fill="#10100E">${esc(truncar(t.name, 16))}</text>`
+        `<text x="${x - 6}" y="${y + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="12" font-weight="600" fill="${COR.tinta}">${esc(truncar(t.name, 16))}</text>`
       );
       partes.push(
-        `<text x="${x + 58}" y="${y + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" font-weight="600" fill="#10100E">${topicTasks.length}</text>`
+        `<text x="${x + 58}" y="${y + 4}" text-anchor="middle" font-family="Arial, sans-serif" font-size="10" font-weight="600" fill="${COR.tinta}">${topicTasks.length}</text>`
       );
 
       topicTasks.forEach((task) => {
@@ -361,15 +366,15 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
         const overdue = isTaskOverdue(task);
         const op = task.completedAt ? 0.55 : 1;
         partes.push(
-          `<rect x="${tx - 78}" y="${ty - 19}" width="156" height="38" rx="9" fill="#242320" stroke="${overdue ? "#D65A4A" : "#3A3934"}" stroke-width="${overdue ? 2 : 1}" opacity="${op}"/>`
+          `<rect x="${tx - 78}" y="${ty - 19}" width="156" height="38" rx="9" fill="${COR.cartao}" stroke="${overdue ? COR.risco : COR.borda}" stroke-width="${overdue ? 2 : 1}" opacity="${op}"/>`
         );
         partes.push(`<rect x="${tx - 78}" y="${ty - 19}" width="4" height="38" fill="${PRIORITY_COLOR[task.priority]}" opacity="${op}"/>`);
         partes.push(`<circle cx="${tx - 63}" cy="${ty - 4}" r="3" fill="${STATUS_COLOR[task.status]}"/>`);
         partes.push(
-          `<text x="${tx - 55}" y="${ty - 1}" font-family="Arial, sans-serif" font-size="10.5" fill="#F6F3E8" opacity="${op}">${esc(truncar(task.title, 20))}</text>`
+          `<text x="${tx - 55}" y="${ty - 1}" font-family="Arial, sans-serif" font-size="10.5" fill="${COR.texto}" opacity="${op}">${esc(truncar(task.title, 20))}</text>`
         );
         partes.push(
-          `<text x="${tx - 55}" y="${ty + 12}" font-family="Arial, sans-serif" font-size="8.5" fill="rgba(246,243,232,0.65)">${esc(STATUS_LABEL[task.status])}</text>`
+          `<text x="${tx - 55}" y="${ty + 12}" font-family="Arial, sans-serif" font-size="8.5" fill="${COR.apoio}">${esc(STATUS_LABEL[task.status])}</text>`
         );
       });
     });
@@ -379,12 +384,12 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
     Object.entries(STATUS_LABEL).forEach(([key, lbl]) => {
       partes.push(`<circle cx="${lx}" cy="${ly}" r="4" fill="${STATUS_COLOR[key]}"/>`);
       partes.push(
-        `<text x="${lx + 10}" y="${ly + 4}" font-family="Arial, sans-serif" font-size="10" fill="#F6F3E8">${lbl}</text>`
+        `<text x="${lx + 10}" y="${ly + 4}" font-family="Arial, sans-serif" font-size="10" fill="${COR.texto}">${lbl}</text>`
       );
       lx += 92;
     });
     partes.push(
-      `<text x="${w - pad}" y="${h - 16}" text-anchor="end" font-family="Arial, sans-serif" font-size="9" fill="rgba(246,243,232,0.5)">ZXP Solutions · Onyx Blue</text>`
+      `<text x="${w - pad}" y="${h - 16}" text-anchor="end" font-family="Arial, sans-serif" font-size="9" fill="${COR.apoio}">ZXP Solutions</text>`
     );
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${partes.join("")}</svg>`;
@@ -410,7 +415,7 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
   return (
     <div
       ref={containerRef}
-      className="relative h-full w-full overflow-hidden bg-[radial-gradient(circle,_rgba(246,243,232,0.07)_1px,_transparent_1px)] bg-[length:20px_20px]"
+      className="relative h-full w-full overflow-hidden bg-[radial-gradient(circle,_rgba(172,229,255,0.08)_1px,_transparent_1px)] bg-[length:20px_20px]"
     >
       <div className="absolute right-3 top-3 z-10 flex flex-wrap justify-end gap-1">
         <button
@@ -570,10 +575,10 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
                       />
                       <foreignObject x={-74} y={-21} width={148} height={42}>
                         <div className="flex h-full w-full items-center justify-center gap-1.5 px-3 text-center">
-                          <span className="truncate font-[family-name:var(--font-display)] text-[12px] font-semibold text-[#10100E]">
+                          <span className="truncate font-[family-name:var(--font-display)] text-[12px] font-semibold text-[var(--accent-ink)]">
                             {topic.name}
                           </span>
-                          <span className="shrink-0 rounded-full bg-[#10100E]/20 px-1.5 text-[10px] font-semibold tabular-nums text-[#10100E]">
+                          <span className="shrink-0 rounded-full bg-[var(--accent-ink)]/15 px-1.5 text-[10px] font-semibold tabular-nums text-[var(--accent-ink)]">
                             {topicTasks.length}
                           </span>
                         </div>

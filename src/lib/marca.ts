@@ -12,12 +12,19 @@
  * produziria um ícone em branco sem erro nenhum.
  */
 
+/** Base do ícone, igual em toda a família. Não é o fundo da interface. */
 export const MARCA_ONYX = "#10100E";
+/**
+ * Fundo da interface (`--background`), pra onde `var()` não chega: barra do
+ * navegador, tela de abertura do app instalado e imagem exportada.
+ */
+export const FUNDO = "#080F1C";
 /**
  * Cor de assinatura do ZXP Tasks — fonte única do lado TypeScript.
  *
- * Espelha o token `--accent` de `globals.css`. Existe em hexadecimal porque
- * há três lugares onde `var(--accent)` não chega: o SVG gerado em runtime
+ * Espelha o token `--marca` de `globals.css`, que é a cor do símbolo. Botão e
+ * link usam `--accent`, mais claro. Existe em hexadecimal porque
+ * há três lugares onde `var(--marca)` não chega: o SVG gerado em runtime
  * pros ícones, atributos `fill` de SVG e o valor gravado como cor padrão de
  * um tópico novo — esse último vai pro banco, e um `var()` salvo em dado
  * seria uma cor que nunca resolve.

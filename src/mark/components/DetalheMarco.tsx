@@ -244,7 +244,7 @@ export function DetalheMarco({
                   className={`absolute -left-[26px] top-1 size-3 rounded-full border-2 ${
                     batido
                       ? "border-brand bg-brand"
-                      : "border-white/15 bg-[#191917]"
+                      : "border-borda-forte bg-alt"
                   } ${atual ? "ring-4 ring-brand/20" : ""}`}
                 />
                 <div className="flex items-baseline justify-between gap-3">
