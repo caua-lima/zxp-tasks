@@ -8,14 +8,7 @@ import { supabase } from "@/lib/supabase";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { Modal } from "../shared/Modal";
 import { useToast } from "../shared/Toast";
-
-const campo =
-  "min-h-[44px] w-full rounded-md border border-[var(--border)] bg-[var(--surface2)] px-3 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--focus)]";
-const rotulo = "mb-1 block text-xs font-medium text-[var(--muted)]";
-const botaoPrincipal =
-  "min-h-[44px] rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-dark)] disabled:opacity-40";
-const botaoLeve =
-  "min-h-[40px] rounded-md border border-[var(--border)] px-3 text-xs font-medium text-[var(--muted)] hover:bg-[var(--surface2)]";
+import { Icone } from "../ui/Icone";
 
 async function chamar(metodo: string, corpo?: unknown): Promise<{ acessos?: Acesso[] }> {
   const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } };
@@ -72,52 +65,57 @@ export function AcessosView() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-2xl space-y-4 p-4 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-sm leading-relaxed text-[var(--muted)]">
-          Cada acesso enxerga só as próprias tarefas.
-        </p>
-        <button onClick={() => setFormulario("novo")} className={`${botaoPrincipal} shrink-0`}>
+    <div className="mx-auto max-w-[900px] space-y-4 p-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1">
+        <div>
+          <h1 className="titulo-tela text-[var(--foreground)]">Gerenciar acessos</h1>
+          <p className="mt-1 text-[15px] text-[var(--muted)]">Cada acesso enxerga só as próprias tarefas.</p>
+        </div>
+        <button type="button" onClick={() => setFormulario("novo")} className="botao botao-primario">
+          <Icone nome="adicionar" tamanho={18} />
           Adicionar
         </button>
-      </div>
+      </header>
 
       {erro && (
-        <p role="alert" className="text-sm text-[var(--danger)]">
-          {erro}
+        <div role="alert" className="painel flex flex-wrap items-center gap-3 p-4 text-[15px] text-[var(--danger)]">
+          <span className="min-w-0 flex-1">{erro}</span>
+          <button type="button" onClick={() => void carregar()} className="botao">
+            Tentar de novo
+          </button>
+        </div>
+      )}
+      {!acessos && !erro && (
+        <p role="status" className="px-1 text-[15px] text-[var(--muted)]">
+          Carregando…
         </p>
       )}
-      {!acessos && !erro && <p className="text-sm text-[var(--muted)]">Carregando…</p>}
 
       <ul className="space-y-2">
         {acessos?.map((a) => (
-          <li
-            key={a.id}
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-3"
-          >
-            <div className="min-w-0 flex-1 basis-52">
-              <p className="truncate text-sm font-medium text-[var(--foreground)]">
+          <li key={a.id} className="painel flex flex-wrap items-center gap-3 p-4">
+            <div className="min-w-0 flex-1 basis-56">
+              <p className="break-all text-[15px] font-medium text-[var(--foreground)]">
                 {a.email}
-                {a.dono && <span className="ml-2 text-xs text-[var(--accent)]">Dono</span>}
+                {a.dono && (
+                  <span className="ml-2 inline-block rounded-lg bg-[var(--surface3)] px-2 py-0.5 text-xs text-[var(--gelo)]">Dono</span>
+                )}
               </p>
-              <p className="mt-0.5 text-xs text-[var(--muted)]">
-                Criado em {dia(a.criadoEm)} ·{" "}
-                {a.ultimoLogin ? `último login em ${dia(a.ultimoLogin)}` : "nunca entrou"}
+              <p className="mt-1 flex flex-wrap gap-x-3 text-sm tabular-nums text-[var(--muted)]">
+                <span>Criado em {dia(a.criadoEm)}</span>
+                <span>{a.ultimoLogin ? `Último login em ${dia(a.ultimoLogin)}` : "Nunca entrou"}</span>
               </p>
             </div>
             <div className="flex gap-2">
-              <button
-                onClick={() => setFormulario(a)}
-                aria-label={`Editar ${a.email}`}
-                className={botaoLeve}
-              >
+              <button type="button" onClick={() => setFormulario(a)} aria-label={`Editar ${a.email}`} className="botao">
                 Editar
               </button>
               {a.id !== user?.id && (
                 <button
+                  type="button"
                   onClick={() => setExcluindo(a)}
                   aria-label={`Excluir ${a.email}`}
-                  className={`${botaoLeve} text-[var(--danger)]`}
+                  className="botao text-[var(--danger)]"
                 >
                   Excluir
                 </button>
@@ -187,9 +185,9 @@ function FormAcesso({
 
   return (
     <Modal title={acesso ? "Editar acesso" : "Adicionar acesso"} onClose={onClose}>
-      <form onSubmit={salvar} className="space-y-3">
+      <form onSubmit={salvar} className="space-y-4">
         <div>
-          <label htmlFor="acesso-email" className={rotulo}>
+          <label htmlFor="acesso-email" className="rotulo">
             E-mail
           </label>
           <input
@@ -199,11 +197,11 @@ function FormAcesso({
             autoComplete="off"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className={campo}
+            className="campo"
           />
         </div>
         <div>
-          <label htmlFor="acesso-senha" className={rotulo}>
+          <label htmlFor="acesso-senha" className="rotulo">
             {acesso ? "Nova senha (vazio mantém a atual)" : `Senha (mínimo ${SENHA_MINIMA} caracteres)`}
           </label>
           <input
@@ -214,15 +212,15 @@ function FormAcesso({
             autoComplete="new-password"
             value={senha}
             onChange={(e) => setSenha(e.target.value)}
-            className={campo}
+            className="campo"
           />
         </div>
         {erro && (
-          <p role="alert" className="text-xs text-[var(--danger)]">
+          <p role="alert" className="text-sm text-[var(--danger)]">
             {erro}
           </p>
         )}
-        <button type="submit" disabled={enviando} className={`${botaoPrincipal} w-full`}>
+        <button type="submit" disabled={enviando} className="botao botao-primario w-full">
           {enviando ? "Salvando…" : "Salvar"}
         </button>
       </form>
