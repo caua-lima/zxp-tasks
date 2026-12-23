@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useRef } from "react";
+import { ReactNode, RefObject, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Icone } from "../ui/Icone";
 import { useCamada } from "./useCamada";
@@ -35,14 +35,40 @@ export function useCliqueNoFundo(aoFechar: () => void) {
   };
 }
 
+/**
+ * No iPhone o teclado não encolhe a página: cobre o rodapé do diálogo, e com ele
+ * o "Salvar". Aqui o diálogo termina onde o teclado começa.
+ */
+function useAcimaDoTeclado(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const visivel = window.visualViewport;
+    if (!visivel) return;
+    const ajustar = () => {
+      // Com zoom de pinça a área visível também encolhe, e não é teclado.
+      const coberto = visivel.scale > 1.01 ? 0 : window.innerHeight - visivel.height - visivel.offsetTop;
+      if (ref.current) ref.current.style.paddingBottom = coberto > 40 ? `${coberto}px` : "";
+    };
+    ajustar();
+    visivel.addEventListener("resize", ajustar);
+    visivel.addEventListener("scroll", ajustar);
+    return () => {
+      visivel.removeEventListener("resize", ajustar);
+      visivel.removeEventListener("scroll", ajustar);
+    };
+  }, [ref]);
+}
+
 /** No celular o diálogo sobe de baixo e ocupa a largura; no resto, fica no centro. */
 export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
   const ref = useRef<HTMLDivElement>(null);
   useCamada(ref, true, onClose);
   const fundo = useCliqueNoFundo(onClose);
+  const area = useRef<HTMLDivElement>(null);
+  useAcimaDoTeclado(area);
 
   return createPortal(
     <div
+      ref={area}
       className="fixed inset-0 z-50 flex items-end justify-center bg-[#050a14]/75 pt-[calc(env(safe-area-inset-top)+12px)] sm:items-center sm:p-4"
       {...fundo}
     >
