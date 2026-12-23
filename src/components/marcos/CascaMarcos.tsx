@@ -93,7 +93,7 @@ function Moldura({ conta, children }: { conta: string; children: ReactNode }) {
             })}
           </nav>
         </header>
-        <div className="marcos min-h-0 flex-1 overflow-y-auto">
+        <div className="marcos relative min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-2xl px-4 pt-5 pb-10 sm:px-5">{children}</div>
         </div>
         <NavegacaoInferior

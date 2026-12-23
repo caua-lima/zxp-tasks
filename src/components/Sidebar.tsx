@@ -340,7 +340,7 @@ export function Sidebar({
 
         {/* Menu e projetos rolam juntos: cada um com a sua rolagem deixava, em tela de
             notebook, uma fresta de uma linha pros projetos. */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
           <nav aria-label="Telas" className="space-y-0.5">
             {PRINCIPAIS.map(botaoDe)}
             {ehDono(user) && botaoDe(ACESSOS)}
@@ -458,7 +458,7 @@ export function Sidebar({
             </div>
           ) : (
             <>
-              <div className="relative h-16 [@media(max-height:760px)]:hidden">
+              <div className="relative h-16 [@media(max-height:860px)]:hidden">
                 <Serra versao="ampla" className="[mask-image:linear-gradient(to_bottom,transparent,black_60%)]" />
               </div>
               <div className="space-y-1 p-2">

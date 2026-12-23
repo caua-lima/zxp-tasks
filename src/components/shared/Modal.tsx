@@ -88,7 +88,7 @@ export function Modal({ title, onClose, children, footer, wide }: ModalProps) {
             <Icone nome="fechar" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+        <div className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
         <div
           className={`px-5 pb-[max(12px,env(safe-area-inset-bottom))] sm:pb-3 ${
             footer ? "border-t border-[var(--border)] pt-3" : ""
