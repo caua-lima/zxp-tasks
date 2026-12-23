@@ -1,6 +1,7 @@
 "use client";
 
 import { forwardRef } from "react";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 type BotaoProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
   variante?: "cheio" | "vazio" | "perigo" | "fantasma";
@@ -16,20 +17,18 @@ export function Botao({
   ...resto
 }: BotaoProps) {
   const estilos = {
-    cheio:
-      "bg-brand text-brand-ink hover:bg-brand-escuro active:bg-brand-escuro font-semibold shadow-lg shadow-brand/20",
-    vazio:
-      "bg-white/5 text-tinta border border-white/12 hover:bg-white/10 active:bg-white/15",
-    perigo:
-      "bg-perigo/12 text-perigo border border-perigo/25 hover:bg-perigo/20",
-    fantasma: "text-suave hover:text-tinta hover:bg-white/5",
+    cheio: "botao-primario",
+    vazio: "",
+    perigo: "text-perigo",
+    fantasma: "bg-transparent text-suave",
   }[variante];
 
   return (
     <button
       {...resto}
       disabled={disabled || carregando}
-      className={`inline-flex items-center justify-center gap-2 rounded-2xl px-5 py-3.5 text-[15px] transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${estilos} ${className}`}
+      aria-busy={carregando || undefined}
+      className={`botao ${estilos} ${className}`}
     >
       {carregando && (
         <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
@@ -46,12 +45,12 @@ export const Campo = forwardRef<
   return (
     <label className="block">
       {rotulo && (
-        <span className="mb-1.5 block text-[13px] font-medium text-suave">{rotulo}</span>
+        <span className="rotulo">{rotulo}</span>
       )}
       <input
         ref={ref}
         {...resto}
-        className={`w-full rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-tinta outline-none transition placeholder:text-fantasma focus:border-brand/50 focus:bg-white/[0.06] ${className}`}
+        className={`campo ${className}`}
       />
       {dica && <span className="mt-1.5 block text-xs text-apagado">{dica}</span>}
     </label>
@@ -67,11 +66,11 @@ export function Area({
   return (
     <label className="block">
       {rotulo && (
-        <span className="mb-1.5 block text-[13px] font-medium text-suave">{rotulo}</span>
+        <span className="rotulo">{rotulo}</span>
       )}
       <textarea
         {...resto}
-        className={`w-full resize-none rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3.5 text-tinta outline-none transition placeholder:text-fantasma focus:border-brand/50 focus:bg-white/[0.06] ${className}`}
+        className={`campo resize-y ${className}`}
       />
       {dica && <span className="mt-1.5 block text-xs text-apagado">{dica}</span>}
     </label>
@@ -101,6 +100,8 @@ export function Chave({
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={ligado}
       onClick={() => aoMudar(!ligado)}
       className="flex w-full items-center justify-between gap-4 py-3.5 text-left"
     >
@@ -139,7 +140,7 @@ export function SeletorHora({
       <select
         value={valor}
         onChange={(e) => aoMudar(Number(e.target.value))}
-        className="numeros rounded-xl border border-white/10 bg-white/[0.05] px-3 py-2 text-tinta outline-none"
+        className="campo numeros w-28"
       >
         {Array.from({ length: 24 }, (_, h) => (
           <option key={h} value={h} className="bg-elevado">
@@ -190,7 +191,7 @@ export function Secao({
 }) {
   return (
     <div className={`mb-3 flex items-baseline justify-between gap-3 ${className}`}>
-      <h2 className="text-[12px] font-semibold tracking-[0.12em] text-apagado uppercase">
+      <h2 className="titulo-secao text-tinta">
         {titulo}
       </h2>
       {acao}
@@ -222,20 +223,10 @@ export function NumeroHeroi({
       >
         {valor}
       </p>
-      <p className="mt-1.5 text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+      <p className="mt-1.5 text-[13px] text-apagado">
         {rotulo}
       </p>
     </div>
-  );
-}
-
-/** Brilho difuso no canto do cartão — profundidade sem desenhar nada. */
-export function Brilho({ className = "-top-16 -left-10 size-56" }: { className?: string }) {
-  return (
-    <div
-      aria-hidden
-      className={`pointer-events-none absolute rounded-full bg-brand/10 blur-3xl ${className}`}
-    />
   );
 }
 
@@ -263,35 +254,16 @@ export function Progresso({
       {rotulo && <div className="mb-1.5 text-[12px]">{rotulo}</div>}
       <div className="h-1.5 overflow-hidden rounded-full bg-white/8">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-brand-escuro to-brand transition-[width] duration-1000"
+          className="h-full rounded-full bg-brand transition-[width] duration-1000"
           style={{ width: `${pct}%` }}
         />
       </div>
       {percentual && (
-        <p className="numeros mt-1.5 text-right text-[11px] text-fantasma">
+        <p className="numeros mt-1.5 text-right text-[12px] text-fantasma">
           {pct}%{sufixo ? " " + sufixo : ""}
         </p>
       )}
     </div>
-  );
-}
-
-/** Lápis desenhado à mão: o emoji muda de cara em cada sistema. */
-export function IconeLapis({ className = "size-4" }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      className={className}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M4 20h4L19.5 8.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
-      <path d="m14.5 7.5 3 3" />
-    </svg>
   );
 }
 
@@ -314,13 +286,9 @@ export function BotaoEditar({
       type="button"
       onClick={aoClicar}
       aria-expanded={aberto}
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-        aberto
-          ? "border-brand/40 bg-brand/15 text-brand"
-          : "border-borda bg-white/[0.04] text-suave active:bg-white/[0.08]"
-      }`}
+      className="botao botao-menor shrink-0"
     >
-      <IconeLapis className="size-3.5" />
+      <Traco nome={aberto ? "fechar" : "editar"} tamanho={16} />
       {aberto ? "Fechar" : rotulo}
     </button>
   );
