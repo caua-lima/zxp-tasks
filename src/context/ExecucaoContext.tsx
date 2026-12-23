@@ -32,8 +32,11 @@ interface ExecucaoContextValue {
   /** Começa, continua, retoma ou reabre. `depois` só roda se começou mesmo. */
   iniciar: (alvo: Alvo, depois?: (r: ResultadoDoInicio) => void) => void;
   pausar: (blocoId: string) => void;
-  /** Conclui tarefa e bloco juntos, com "Desfazer". */
-  concluir: (alvo: Alvo) => void;
+  /**
+   * Conclui tarefa e bloco juntos. O aviso oferece "Desfazer" (volta ao que era
+   * antes, contando ou não) e "Reabrir e iniciar" (sempre volta a contar agora).
+   */
+  concluir: (alvo: Alvo, aoReabrir?: (r: ResultadoDoInicio) => void) => void;
   /** Troca de coluna. Sair de Feito pra Fazendo volta a contar. */
   mudarColuna: (taskId: string, status: TaskStatus, depois?: () => void) => void;
   mudarSimultaneo: (ligado: boolean) => void;
@@ -94,17 +97,28 @@ export function ExecucaoProvider({ children }: { children: React.ReactNode }) {
     [board, comecar]
   );
 
+  // O aviso fica na tela por segundos: reabrir tem que olhar o quadro da hora do
+  // toque, e não o de quando a tarefa foi concluída.
+  const iniciarAgora = useRef(iniciar);
+  useEffect(() => {
+    iniciarAgora.current = iniciar;
+  });
+
   const concluir = useCallback(
-    (alvo: Alvo) => {
+    (alvo: Alvo, aoReabrir?: (r: ResultadoDoInicio) => void) => {
       const taskId = alvo.taskId ?? board.schedule.find((b) => b.id === alvo.blocoId)?.taskId;
       const task = board.tasks.find((t) => t.id === taskId);
       const foto = fotografarExecucao(alvo);
       if (alvo.taskId !== undefined) setTaskStatus(alvo.taskId, "done");
       else finishBlock(alvo.blocoId);
       const compra = !!task && topicKind(board.topics.find((t) => t.id === task.topicId)) === "wishlist";
+      const intervalo = !task && board.schedule.some((b) => b.id === alvo.blocoId && b.isBreak);
       showToast(
-        compra ? "Comprado!" : task ? "Tarefa concluída." : "Bloco concluído.",
-        () => desfazerExecucao(foto)
+        compra ? "Comprado!" : task ? "Tarefa concluída." : intervalo ? "Intervalo encerrado." : "Bloco concluído.",
+        () => desfazerExecucao(foto),
+        compra || intervalo
+          ? undefined
+          : { rotulo: "Reabrir e iniciar", fazer: () => iniciarAgora.current(alvo, aoReabrir) }
       );
     },
     [board, desfazerExecucao, finishBlock, fotografarExecucao, setTaskStatus, showToast]
