@@ -59,6 +59,11 @@ body {
   font-family: var(--font-inter), system-ui, sans-serif;
 }
 
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface3) transparent;
+}
+
 /* Foco por teclado igual no app inteiro. */
 :focus-visible {
   outline: 2px solid var(--focus);

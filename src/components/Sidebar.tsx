@@ -1,24 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { useApp } from "@/context/AppContext";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useApp } from "@/context/AppContext";
 import { useAuth } from "@/context/AuthContext";
 import { ehDono } from "@/lib/acessos";
-import { ZxpMark } from "./ZxpMark";
-import { calculateTopicProgress } from "@/lib/task-utils";
-import { isWishlist, wishlistTotals } from "@/lib/wishlist";
 import { formatBRL } from "@/lib/money";
-import { Task, Topic, TopicKind } from "@/lib/types";
+import { ACESSOS, ANALISE, Destino, PESSOAL, PRINCIPAIS, telaDoMenu, ViewKey } from "@/lib/navegacao";
+import { calculateTopicProgress, contarEmAberto } from "@/lib/task-utils";
+import { Task, Topic } from "@/lib/types";
+import { isWishlist, wishlistTotals } from "@/lib/wishlist";
+import { Serra } from "./altitude/Serra";
+import { NovoProjeto } from "./NovoProjeto";
 import { ConfirmDialog } from "./shared/ConfirmDialog";
 import { useToast } from "./shared/Toast";
+import { useCamada } from "./shared/useCamada";
+import { Icone } from "./ui/Icone";
+import { ItemDeMenu, Menu } from "./ui/Menu";
+import { ZxpMark } from "./ZxpMark";
 
-const SYNC_DOT_COLOR: Record<string, string> = {
-  offline: "var(--muted)",
-  syncing: "var(--warning)",
-  synced: "var(--success)",
-  error: "var(--danger)",
+const SINCRONIA: Record<string, { cor: string; texto: string }> = {
+  offline: { cor: "var(--muted)", texto: "Sem conexão, salvo aqui" },
+  syncing: { cor: "var(--warning)", texto: "Sincronizando" },
+  synced: { cor: "var(--success)", texto: "Sincronizado" },
+  error: { cor: "var(--danger)", texto: "Não sincronizou" },
 };
 
 /**
@@ -29,6 +35,7 @@ const SYNC_DOT_COLOR: Record<string, string> = {
 const CHAVE_GRUPOS_FECHADOS = "zxp-tasks:sidebar-grupos-fechados";
 /** Seção fixa pra tópico sem grupo (de antes deste recurso, ou grupo apagado). */
 const SEM_GRUPO_ID = "sem-grupo";
+const ARQUIVADOS_ID = "arquivados";
 
 function lerGruposFechados(): Set<string> {
   if (typeof window === "undefined") return new Set();
@@ -49,268 +56,175 @@ function salvarGruposFechados(ids: Set<string>) {
   }
 }
 
-export type ViewKey =
-  | "schedule"
-  | "goals"
-  | "metas"
-  | "report"
-  | "today"
-  | "mindmap"
-  | "review"
-  | "acessos"
-  | "project";
-
-/**
- * O app tem duas partes, e é isso que a barra mostra: o Cronograma (o dia,
- * com cronômetro) e os Projetos (onde ficam as tarefas e os desejos). As telas
- * antigas continuam existindo, mas atrás de "Mais" — fora do caminho.
- */
-const VIEWS: { key: ViewKey; label: string }[] = [
-  { key: "schedule", label: "Cronograma" },
-  { key: "goals", label: "Projetos" },
-  { key: "metas", label: "Metas" },
-];
-
-const EXTRA_VIEWS: { key: ViewKey; label: string }[] = [
-  { key: "today", label: "Hoje (foco)" },
-  { key: "report", label: "Relatório" },
-  { key: "mindmap", label: "Mapa mental" },
-  { key: "review", label: "Revisão semanal" },
-];
-
-const VIEWS_DO_DONO: typeof VIEWS = [...VIEWS, { key: "acessos", label: "Gerenciar acessos" }];
-
-/** Telas com endereço próprio (vieram do ZXP Mark). */
-const ROTAS = [
-  { href: "/marcos", label: "Marcos" },
-  { href: "/contagem", label: "Contagem" },
-  { href: "/sono", label: "Sono" },
-  { href: "/ajuda", label: "Ajuda" },
-];
-
 interface SidebarProps {
   selectedTopicId: string | null;
   onSelectTopic: (id: string | null) => void;
   /** `null` nas telas de marcos, que têm endereço próprio. */
   view: ViewKey | null;
   onChangeView: (view: ViewKey) => void;
+  /** Só no celular, onde o menu é uma gaveta. */
   open: boolean;
   onClose: () => void;
   onOpenAccount: () => void;
 }
 
-/**
- * Uma linha da lista de pastas. Vive fora do `Sidebar` porque toda seção
- * desenha exatamente a mesma linha — antes era o mesmo bloco de JSX
- * copiado, e cada ajuste tinha que ser feito em mais de um lugar.
- */
-function LinhaDeTopico({
+/** O nome vira campo no lugar: Enter ou sair confirma, Esc desiste. */
+function Renomear({
+  valor,
+  rotulo,
+  aoConfirmar,
+  aoSair,
+}: {
+  valor: string;
+  rotulo: string;
+  aoConfirmar: (nome: string) => void;
+  aoSair: () => void;
+}) {
+  const [nome, setNome] = useState(valor);
+  const desistiu = useRef(false);
+  return (
+    <input
+      autoFocus
+      value={nome}
+      onChange={(e) => setNome(e.target.value)}
+      onBlur={() => {
+        if (!desistiu.current && nome.trim() && nome.trim() !== valor) aoConfirmar(nome.trim());
+        aoSair();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.blur();
+        if (e.key === "Escape") {
+          // O Esc aqui é do campo; sem isto, fecharia a gaveta junto.
+          e.nativeEvent.stopImmediatePropagation();
+          desistiu.current = true;
+          e.currentTarget.blur();
+        }
+      }}
+      aria-label={rotulo}
+      className="campo min-w-0 flex-1"
+    />
+  );
+}
+
+function LinhaDeProjeto({
   topic,
   tasks,
   selecionado,
-  editando,
-  editingName,
-  onChangeEditingName,
-  onCommitEdit,
-  onCancelEdit,
-  onStartEdit,
-  onSelect,
-  onDelete,
+  aoAbrir,
+  aoRenomear,
+  aoExcluir,
 }: {
   topic: Topic;
   tasks: Task[];
   selecionado: boolean;
-  editando: boolean;
-  editingName: string;
-  onChangeEditingName: (v: string) => void;
-  onCommitEdit: () => void;
-  onCancelEdit: () => void;
-  onStartEdit: () => void;
-  onSelect: () => void;
-  onDelete: () => void;
+  aoAbrir: () => void;
+  aoRenomear: (nome: string) => void;
+  aoExcluir: () => void;
 }) {
-  const progress = calculateTopicProgress(tasks, topic.id);
-  const wishlist = isWishlist(topic);
-  const totals = wishlist ? wishlistTotals(tasks, topic.id) : null;
-
-  return (
-    <div
-      className={`group rounded-md px-2 py-2 transition ${
-        selecionado ? "bg-[var(--surface2)]" : "hover:bg-[var(--surface)]"
-      }`}
-    >
-      <div className="flex items-center gap-2 text-sm">
-        <span
-          className="h-2.5 w-2.5 shrink-0 rounded-full"
-          style={{ backgroundColor: topic.color }}
-          aria-hidden="true"
-        />
-        {editando ? (
-          <input
-            autoFocus
-            value={editingName}
-            onChange={(e) => onChangeEditingName(e.target.value)}
-            onBlur={onCommitEdit}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") onCommitEdit();
-              if (e.key === "Escape") onCancelEdit();
-            }}
-            aria-label={`Renomear ${topic.name}`}
-            className="min-w-0 flex-1 rounded border border-[var(--border)] bg-transparent px-1 py-0.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--focus)]"
-          />
-        ) : (
-          <button
-            onClick={onSelect}
-            onDoubleClick={onStartEdit}
-            className={`min-w-0 flex-1 truncate text-left ${
-              selecionado ? "text-[var(--foreground)]" : "text-[var(--muted)]"
-            }`}
-            title="Clique duplo para renomear"
-          >
-            {topic.name}
-          </button>
-        )}
-        <button
-          onClick={onDelete}
-          aria-label={`Excluir tópico ${topic.name}`}
-          className="hidden shrink-0 px-1 text-[var(--muted)] hover:text-[var(--danger)] group-hover:block"
-        >
-          ×
-        </button>
-      </div>
-
-      {totals ? (
-        totals.itemsWanted + totals.itemsBought > 0 && (
-          <div className="mt-1 flex items-center gap-2 pl-4.5 text-[10px]">
-            <span className="tabular-nums text-[var(--accent)]">
-              {formatBRL(totals.wantedCents)}
-            </span>
-            <span className="tabular-nums text-[var(--muted)]">
-              {totals.itemsWanted} {totals.itemsWanted === 1 ? "item" : "itens"}
-            </span>
-            {totals.itemsBought > 0 && (
-              <span className="tabular-nums text-[var(--success)]">
-                {totals.itemsBought} ✓
-              </span>
-            )}
-          </div>
-        )
-      ) : (
-        progress.total > 0 && (
-          <div className="mt-1.5 flex items-center gap-2 pl-4.5">
-            <div
-              className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--surface3)]"
-              role="progressbar"
-              aria-valuenow={progress.percent}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-label={`Progresso de ${topic.name}`}
-            >
-              <div
-                className="h-full rounded-full bg-[var(--success)]"
-                style={{ width: `${progress.percent}%` }}
-              />
-            </div>
-            <span className="shrink-0 tabular-nums text-[10px] text-[var(--muted)]">
-              {progress.done}/{progress.total}
-            </span>
-            {progress.overdue > 0 && (
-              <span
-                className="shrink-0 tabular-nums text-[10px] text-[var(--danger)]"
-                title={`${progress.overdue} atrasadas`}
-              >
-                !{progress.overdue}
-              </span>
-            )}
-          </div>
-        )
-      )}
-    </div>
+  const [renomeando, setRenomeando] = useState(false);
+  const ponto = (
+    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: topic.color }} aria-hidden="true" />
   );
-}
-
-/**
- * Cabeçalho de uma seção da barra: nome (editável em dois cliques, quando é
- * um grupo de verdade), quantos tópicos tem dentro, e a seta que recolhe.
- * Nasce recolhida — só quem clica é que vê o conteúdo — por isso a
- * quantidade fica sempre visível: é o que diz se vale a pena abrir.
- */
-function CabecalhoDeGrupo({
-  titulo,
-  quantidade,
-  aberto,
-  onToggle,
-  editavel,
-  editando,
-  editingName,
-  onChangeEditingName,
-  onCommitEdit,
-  onCancelEdit,
-  onStartEdit,
-  onDelete,
-}: {
-  titulo: string;
-  quantidade: number;
-  aberto: boolean;
-  onToggle: () => void;
-  editavel: boolean;
-  editando: boolean;
-  editingName: string;
-  onChangeEditingName: (v: string) => void;
-  onCommitEdit: () => void;
-  onCancelEdit: () => void;
-  onStartEdit: () => void;
-  onDelete?: () => void;
-}) {
-  if (editando) {
+  if (renomeando) {
     return (
-      <div className="mt-2 flex items-center gap-1.5 px-1">
-        <span className="shrink-0 text-[9px] text-[var(--muted)]" aria-hidden="true">
-          {aberto ? "▾" : "▸"}
-        </span>
-        <input
-          autoFocus
-          value={editingName}
-          onChange={(e) => onChangeEditingName(e.target.value)}
-          onBlur={onCommitEdit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") onCommitEdit();
-            if (e.key === "Escape") onCancelEdit();
-          }}
-          aria-label={`Renomear grupo ${titulo}`}
-          className="min-w-0 flex-1 rounded border border-[var(--border)] bg-transparent px-1 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--foreground)] outline-none focus:border-[var(--focus)]"
+      <div className="flex items-center gap-3 py-1 pl-3 pr-1">
+        {ponto}
+        <Renomear
+          valor={topic.name}
+          rotulo={`Novo nome de ${topic.name}`}
+          aoConfirmar={aoRenomear}
+          aoSair={() => setRenomeando(false)}
         />
       </div>
     );
   }
-
   return (
-    <div className="group mt-2 flex items-center gap-1 px-1">
+    <div className="flex items-center">
       <button
-        onClick={onToggle}
-        onDoubleClick={editavel ? onStartEdit : undefined}
-        aria-expanded={aberto}
-        title={editavel ? "Clique duplo para renomear" : undefined}
-        className="flex min-h-[28px] min-w-0 flex-1 items-center gap-1.5 text-left"
+        onClick={aoAbrir}
+        onDoubleClick={() => setRenomeando(true)}
+        aria-current={selecionado ? "page" : undefined}
+        title={topic.name}
+        className="item min-w-0 flex-1 py-1.5"
       >
-        <span className="shrink-0 text-[9px] text-[var(--muted)]" aria-hidden="true">
-          {aberto ? "▾" : "▸"}
+        {ponto}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate leading-tight">{topic.name}</span>
+          <Andamento topic={topic} tasks={tasks} />
         </span>
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-          {titulo}
-        </span>
-        <span className="shrink-0 text-[10px] tabular-nums text-[var(--muted)]">{quantidade}</span>
       </button>
-      {editavel && onDelete && (
-        <button
-          onClick={onDelete}
-          aria-label={`Excluir grupo ${titulo}`}
-          title="Excluir grupo (os tópicos continuam existindo)"
-          className="hidden shrink-0 px-1 text-[var(--muted)] hover:text-[var(--danger)] group-hover:block"
-        >
-          ×
-        </button>
+      <Menu
+        rotulo={`Opções de ${topic.name}`}
+        className="botao botao-icone bg-transparent text-[var(--muted)]"
+        itens={[
+          { rotulo: "Renomear", icone: "editar", aoEscolher: () => setRenomeando(true) },
+          { rotulo: "Excluir", icone: "excluir", perigo: true, aoEscolher: aoExcluir },
+        ]}
+      />
+    </div>
+  );
+}
+
+function Andamento({ topic, tasks }: { topic: Topic; tasks: Task[] }) {
+  const linha = "mt-0.5 block truncate text-xs font-normal tabular-nums text-[var(--muted)]";
+  if (isWishlist(topic)) {
+    const t = wishlistTotals(tasks, topic.id);
+    if (t.itemsWanted + t.itemsBought === 0) return null;
+    return (
+      <span className={linha}>
+        {formatBRL(t.wantedCents)} · {t.itemsWanted} {t.itemsWanted === 1 ? "item" : "itens"}
+      </span>
+    );
+  }
+  const p = calculateTopicProgress(tasks, topic.id);
+  if (p.total === 0) return null;
+  return (
+    <span className={linha}>
+      {p.done === p.total ? "Tudo feito" : `${p.total - p.done} em aberto`}
+      {p.overdue > 0 && (
+        <span className="ml-2 inline-flex items-center gap-1 align-bottom text-[var(--danger)]">
+          <Icone nome="alerta" tamanho={14} />
+          {p.overdue}
+          <span className="sr-only">{p.overdue === 1 ? "atrasada" : "atrasadas"}</span>
+        </span>
       )}
+    </span>
+  );
+}
+
+/** Título que abre e fecha uma parte do menu. */
+function Secao({
+  titulo,
+  quantidade,
+  aberta,
+  aoAlternar,
+  opcoes,
+  children,
+}: {
+  titulo: string;
+  quantidade?: number;
+  aberta: boolean;
+  aoAlternar: () => void;
+  opcoes?: ItemDeMenu[];
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-center">
+        <button onClick={aoAlternar} aria-expanded={aberta} className="item min-w-0 flex-1 gap-2 text-[13px] font-semibold">
+          <Icone nome={aberta ? "abrir" : "proximo"} tamanho={16} />
+          <span className="min-w-0 truncate">{titulo}</span>
+          {quantidade !== undefined && <span className="font-normal tabular-nums">{quantidade}</span>}
+        </button>
+        {opcoes && (
+          <Menu
+            rotulo={`Opções do grupo ${titulo}`}
+            className="botao botao-icone bg-transparent text-[var(--muted)]"
+            itens={opcoes}
+          />
+        )}
+      </div>
+      {aberta && children}
     </div>
   );
 }
@@ -324,452 +238,274 @@ export function Sidebar({
   onClose,
   onOpenAccount,
 }: SidebarProps) {
-  const {
-    topics,
-    tasks,
-    addTopic,
-    updateTopic,
-    deleteTopic,
-    groups,
-    addGroup,
-    renameGroup,
-    deleteGroup,
-    syncStatus,
-  } = useApp();
+  const { topics, tasks, updateTopic, deleteTopic, groups, renameGroup, deleteGroup, syncStatus } = useApp();
   const { user, syncAvailable } = useAuth();
   const caminho = usePathname();
   const { showToast } = useToast();
-  const [newTopic, setNewTopic] = useState("");
-  // "Trabalho" deixou de ser uma vertente à parte — vira só mais um projeto
-  // dentro do grupo que a pessoa escolher. O que muda o COMPORTAMENTO (os
-  // campos de compra, "Comprado" em vez de "Feito") é só isto aqui.
-  const [newTopicKind, setNewTopicKind] = useState<Extract<TopicKind, "project" | "wishlist">>(
-    "project"
-  );
-  const [newTopicGroupId, setNewTopicGroupId] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [showExtras, setShowExtras] = useState(false);
-  const [gruposFechados, setGruposFechados] = useState<Set<string>>(lerGruposFechados);
-  const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
-  const [editingGroupName, setEditingGroupName] = useState("");
-  const [criandoTopico, setCriandoTopico] = useState(false);
-  const [criandoGrupo, setCriandoGrupo] = useState(false);
-  const [novoGrupoNome, setNovoGrupoNome] = useState("");
+  const gaveta = useRef<HTMLElement>(null);
+  useCamada(gaveta, open, onClose);
 
-  const activeTopics = topics.filter((t) => !t.archivedAt && !t.deletedAt);
-  const archivedTopics = topics.filter((t) => t.archivedAt && !t.deletedAt);
-  const gruposOrdenados = [...groups].sort((a, b) => a.order - b.order);
-  const idsDeGrupo = new Set(gruposOrdenados.map((g) => g.id));
+  // Girou o aparelho ou alargou a janela: o menu passa a ser fixo, e a gaveta
+  // aberta deixaria o foco preso nele.
+  useEffect(() => {
+    if (!open) return;
+    const largo = window.matchMedia("(min-width: 768px)");
+    largo.addEventListener("change", onClose);
+    return () => largo.removeEventListener("change", onClose);
+  }, [open, onClose]);
 
-  // Seções da barra: uma por grupo, na ordem escolhida, mais "Outros" pro
-  // que ficou sem grupo válido — nunca some um tópico por causa disso.
+  const [fechados, setFechados] = useState<Set<string>>(lerGruposFechados);
+  const [renomeandoGrupo, setRenomeandoGrupo] = useState<string | null>(null);
+  const [excluindo, setExcluindo] = useState<Topic | null>(null);
+  const [criando, setCriando] = useState(false);
+  const [analiseAberta, setAnaliseAberta] = useState(false);
+
+  const ativos = topics.filter((t) => !t.archivedAt && !t.deletedAt);
+  const arquivados = topics.filter((t) => t.archivedAt && !t.deletedAt);
+  const ordenados = [...groups].sort((a, b) => a.order - b.order);
+  const idsDeGrupo = new Set(ordenados.map((g) => g.id));
+
+  // Uma seção por grupo, na ordem escolhida, mais "Outros" pro que ficou sem
+  // grupo válido — nunca some um projeto por causa disso.
   const secoes = [
-    ...gruposOrdenados.map((g) => ({
-      id: g.id,
-      titulo: g.name,
-      editavel: true,
-      lista: activeTopics.filter((t) => t.groupId === g.id),
-    })),
+    ...ordenados.map((g) => ({ id: g.id, titulo: g.name, grupo: true, lista: ativos.filter((t) => t.groupId === g.id) })),
     {
       id: SEM_GRUPO_ID,
       // Sem nenhum grupo criado, "Outros" não diz nada: são todos os projetos.
-      titulo: gruposOrdenados.length === 0 ? "Meus projetos" : "Outros",
-      editavel: false,
-      lista: activeTopics.filter((t) => !t.groupId || !idsDeGrupo.has(t.groupId)),
+      titulo: ordenados.length === 0 ? "Meus projetos" : "Outros",
+      grupo: false,
+      lista: ativos.filter((t) => !t.groupId || !idsDeGrupo.has(t.groupId)),
     },
-  ];
+  ].filter((s) => s.lista.length > 0);
 
   function alternarGrupo(id: string) {
-    setGruposFechados((atual) => {
+    setFechados((atual) => {
       const novo = new Set(atual);
-      if (novo.has(id)) novo.delete(id);
-      else novo.add(id);
+      if (!novo.delete(id)) novo.add(id);
       salvarGruposFechados(novo);
       return novo;
     });
   }
 
-  /** Criou algo dentro de um grupo fechado: abre, senão o novo nasce escondido. */
-  function abrirGrupo(id: string) {
-    if (gruposFechados.has(id)) alternarGrupo(id);
-  }
-
-  function handleAddTopic(e: React.FormEvent) {
-    e.preventDefault();
-    const name = newTopic.trim();
-    if (!name) return;
-    const groupId = newTopicGroupId || gruposOrdenados[0]?.id;
-    const topic = addTopic(name, newTopicKind, groupId);
-    setNewTopic("");
-    setCriandoTopico(false);
-    abrirGrupo(groupId ?? SEM_GRUPO_ID);
-    onSelectTopic(topic.id);
-  }
-
-  function commitEdit() {
-    if (editingId && editingName.trim()) updateTopic(editingId, { name: editingName.trim() });
-    setEditingId(null);
-  }
-
-  function commitGroupEdit() {
-    if (editingGroupId && editingGroupName.trim()) renameGroup(editingGroupId, editingGroupName);
-    setEditingGroupId(null);
-  }
-
-  function criarGrupo(e?: React.SyntheticEvent) {
-    e?.preventDefault();
-    const nome = novoGrupoNome.trim();
-    if (!nome) return;
-    const grupo = addGroup(nome);
-    setNovoGrupoNome("");
-    setCriandoGrupo(false);
-    setNewTopicGroupId(grupo.id);
-  }
-
-  function selectTopic(id: string | null) {
+  function abrirProjeto(id: string | null) {
     onSelectTopic(id);
     onClose();
   }
 
-  function changeView(v: ViewKey) {
-    onChangeView(v);
-    onClose();
-  }
+  const atual = telaDoMenu(view);
+  const naAnalise = ANALISE.some((d) => d.view === atual);
+  const emAberto = contarEmAberto(tasks, topics);
+  const pendentes = excluindo ? contarEmAberto(tasks.filter((t) => t.topicId === excluindo.id), topics) : 0;
 
-  const openCount = tasks.filter((t) => !t.deletedAt && !t.archivedAt).length;
-  const pendingDelete = confirmDelete
-    ? topics.find((t) => t.id === confirmDelete)
-    : undefined;
-  const pendingDeleteActive = confirmDelete
-    ? tasks.filter((t) => t.topicId === confirmDelete && !t.deletedAt && t.status !== "done").length
-    : 0;
+  const botaoDe = (d: Destino) => (
+    <button
+      key={d.view}
+      onClick={() => {
+        onChangeView(d.view);
+        onClose();
+      }}
+      aria-current={atual === d.view ? "page" : undefined}
+      className="item"
+    >
+      <Icone nome={d.icone} />
+      {d.rotulo}
+    </button>
+  );
 
   return (
     <>
-      {open && <div onClick={onClose} className="fixed inset-0 z-30 bg-black/60 md:hidden" />}
+      {open && <div onClick={onClose} className="fixed inset-0 z-30 bg-[#050a14]/75 md:hidden" />}
       <aside
-        className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 h-full w-72 shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar)] md:static md:flex md:w-64`}
+        ref={gaveta}
+        tabIndex={-1}
+        role={open ? "dialog" : undefined}
+        aria-modal={open || undefined}
+        aria-label="Menu"
+        className={`${open ? "flex" : "hidden"} fixed inset-y-0 left-0 z-40 h-full w-[min(320px,88vw)] shrink-0 flex-col border-r border-[var(--border)] bg-[var(--sidebar)] pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] outline-none md:static md:flex md:w-60`}
       >
-        <div className="flex items-start justify-between p-4">
-          <div className="flex items-center gap-2.5">
-            <ZxpMark size={30} radius={7} />
-            <div>
-              <h1 className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--foreground)]">
-                ZXP Tasks
-              </h1>
-              <p className="text-xs text-[var(--muted)]">
-                <span className="tabular-nums">{openCount}</span> tarefas ativas
+        <div className="flex items-center justify-between gap-2 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <ZxpMark size={34} />
+            <div className="min-w-0">
+              <p className="titulo-secao text-[var(--foreground)]">ZXP Tasks</p>
+              <p className="text-xs tabular-nums text-[var(--muted)]">
+                {emAberto === 0 ? "Nada em aberto" : `${emAberto} em aberto`}
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="min-h-[44px] rounded-md p-1 text-[var(--muted)] hover:bg-[var(--surface2)] md:hidden"
-            aria-label="Fechar menu"
-          >
-            ×
+          <button onClick={onClose} aria-label="Fechar menu" className="botao botao-icone bg-transparent md:hidden">
+            <Icone nome="fechar" />
           </button>
         </div>
 
         {/* Menu e projetos rolam juntos: cada um com a sua rolagem deixava, em tela de
             notebook, uma fresta de uma linha pros projetos. */}
-        <div className="min-h-0 flex-1 overflow-y-auto [color-scheme:dark]">
-          <nav className="space-y-0.5 px-3 pb-3">
-            {(ehDono(user) ? VIEWS_DO_DONO : VIEWS).map((v) => (
-              <button
-                key={v.key}
-                onClick={() => changeView(v.key)}
-                aria-current={view === v.key ? "page" : undefined}
-                className={`min-h-[40px] w-full rounded-md px-2.5 text-left text-sm font-medium transition ${
-                  view === v.key
-                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "text-[var(--muted)] hover:bg-[var(--surface)]"
-                }`}
-              >
-                {v.label}
-              </button>
-            ))}
-
-            {ROTAS.map((r) => {
-              const ativa = caminho === r.href || caminho.startsWith(`${r.href}/`);
-              return (
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-3">
+          <nav aria-label="Telas" className="space-y-0.5">
+            {PRINCIPAIS.map(botaoDe)}
+            {ehDono(user) && botaoDe(ACESSOS)}
+            <Secao
+              titulo="Análise"
+              aberta={analiseAberta || naAnalise}
+              aoAlternar={() => setAnaliseAberta((v) => !(v || naAnalise))}
+            >
+              <div className="space-y-0.5">{ANALISE.map(botaoDe)}</div>
+            </Secao>
+            <p className="px-3 pb-1 pt-2 text-[13px] font-semibold text-[var(--muted)]">Pessoal</p>
+            <div className="grid grid-cols-2 gap-1">
+              {PESSOAL.map((r) => (
                 <Link
                   key={r.href}
                   href={r.href}
                   onClick={onClose}
-                  aria-current={ativa ? "page" : undefined}
-                  className={`flex min-h-[40px] w-full items-center rounded-md px-2.5 text-sm font-medium transition ${
-                    ativa
-                      ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                      : "text-[var(--muted)] hover:bg-[var(--surface)]"
-                  }`}
+                  aria-current={caminho === r.href || caminho.startsWith(`${r.href}/`) ? "page" : undefined}
+                  className="item gap-2 px-2.5 text-sm"
                 >
-                  {r.label}
+                  <Icone nome={r.icone} tamanho={18} />
+                  {r.rotulo}
                 </Link>
-              );
-            })}
-
-            <button
-              onClick={() => setShowExtras((v) => !v)}
-              aria-expanded={showExtras}
-              className="min-h-[40px] w-full rounded-md px-2.5 text-left text-xs text-[var(--muted)] hover:bg-[var(--surface)]"
-            >
-              {showExtras ? "− Mais" : "+ Mais"}
-            </button>
-            {showExtras &&
-              EXTRA_VIEWS.map((v) => (
-                <button
-                  key={v.key}
-                  onClick={() => changeView(v.key)}
-                  aria-current={view === v.key ? "page" : undefined}
-                  className={`min-h-[36px] w-full rounded-md pl-5 pr-2.5 text-left text-xs transition ${
-                    view === v.key
-                      ? "bg-[var(--surface2)] text-[var(--foreground)]"
-                      : "text-[var(--muted)] hover:bg-[var(--surface)]"
-                  }`}
-                >
-                  {v.label}
-                </button>
               ))}
+            </div>
           </nav>
 
-          <div className="border-t border-[var(--border)] px-3 pt-3">
-            <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-              Projetos
-            </p>
-            <button
-              onClick={() => selectTopic(null)}
-              className={`mb-1 min-h-[40px] w-full rounded-md px-2 text-left text-sm transition ${
-                selectedTopicId === null
-                  ? "bg-[var(--surface2)] text-[var(--foreground)]"
-                  : "text-[var(--muted)] hover:bg-[var(--surface)]"
-              }`}
-            >
-              Ver todos
-            </button>
-
-            {secoes.map(({ id, titulo, editavel, lista }) =>
-              lista.length === 0 ? null : (
-                <div key={id} className="pb-1">
-                  <CabecalhoDeGrupo
-                    titulo={titulo}
-                    quantidade={lista.length}
-                    aberto={!gruposFechados.has(id)}
-                    onToggle={() => alternarGrupo(id)}
-                    editavel={editavel}
-                    editando={editingGroupId === id}
-                    editingName={editingGroupName}
-                    onChangeEditingName={setEditingGroupName}
-                    onCommitEdit={commitGroupEdit}
-                    onCancelEdit={() => setEditingGroupId(null)}
-                    onStartEdit={() => {
-                      setEditingGroupId(id);
-                      setEditingGroupName(titulo);
-                    }}
-                    onDelete={
-                      editavel
-                        ? () => {
-                            deleteGroup(id);
-                            showToast(`Grupo "${titulo}" excluído. Os tópicos continuam existindo.`);
-                          }
-                        : undefined
-                    }
+          <section aria-label="Projetos" className="mt-3 border-t border-[var(--border)] pt-2">
+            {secoes.map(({ id, titulo, grupo, lista }) =>
+              renomeandoGrupo === id ? (
+                <div key={id} className="px-1 py-1">
+                  <Renomear
+                    valor={titulo}
+                    rotulo={`Novo nome do grupo ${titulo}`}
+                    aoConfirmar={(nome) => renameGroup(id, nome)}
+                    aoSair={() => setRenomeandoGrupo(null)}
                   />
-                  {!gruposFechados.has(id) && (
-                    <div className="mt-1 space-y-0.5">
-                      {lista.map((topic) => (
-                        <LinhaDeTopico
-                          key={topic.id}
-                          topic={topic}
-                          tasks={tasks}
-                          selecionado={selectedTopicId === topic.id}
-                          editando={editingId === topic.id}
-                          editingName={editingName}
-                          onChangeEditingName={setEditingName}
-                          onCommitEdit={commitEdit}
-                          onCancelEdit={() => setEditingId(null)}
-                          onStartEdit={() => {
-                            setEditingId(topic.id);
-                            setEditingName(topic.name);
-                          }}
-                          onSelect={() => selectTopic(topic.id)}
-                          onDelete={() => setConfirmDelete(topic.id)}
-                        />
-                      ))}
-                    </div>
-                  )}
                 </div>
+              ) : (
+                <Secao
+                  key={id}
+                  titulo={titulo}
+                  quantidade={lista.length}
+                  aberta={!fechados.has(id)}
+                  aoAlternar={() => alternarGrupo(id)}
+                  opcoes={
+                    grupo
+                      ? [
+                          { rotulo: "Renomear grupo", icone: "editar", aoEscolher: () => setRenomeandoGrupo(id) },
+                          {
+                            rotulo: "Excluir grupo",
+                            icone: "excluir",
+                            perigo: true,
+                            dica: "Os projetos continuam existindo",
+                            aoEscolher: () => {
+                              deleteGroup(id);
+                              showToast(`Grupo "${titulo}" excluído. Os projetos continuam existindo.`);
+                            },
+                          },
+                        ]
+                      : undefined
+                  }
+                >
+                  {lista.map((topic) => (
+                    <LinhaDeProjeto
+                      key={topic.id}
+                      topic={topic}
+                      tasks={tasks}
+                      selecionado={selectedTopicId === topic.id}
+                      aoAbrir={() => abrirProjeto(topic.id)}
+                      aoRenomear={(name) => updateTopic(topic.id, { name })}
+                      aoExcluir={() => setExcluindo(topic)}
+                    />
+                  ))}
+                </Secao>
               )
             )}
 
-            {archivedTopics.length > 0 && (
-              <div className="pb-3">
-                <p className="mb-1.5 mt-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-                  Arquivados
-                </p>
-                {archivedTopics.map((topic) => (
+            {arquivados.length > 0 && (
+              <Secao
+                titulo="Arquivados"
+                quantidade={arquivados.length}
+                aberta={!fechados.has(ARQUIVADOS_ID)}
+                aoAlternar={() => alternarGrupo(ARQUIVADOS_ID)}
+              >
+                {arquivados.map((topic) => (
                   <button
                     key={topic.id}
-                    onClick={() => selectTopic(topic.id)}
-                    className="flex min-h-[36px] w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[var(--muted)] opacity-70 hover:bg-[var(--surface)] hover:opacity-100"
+                    onClick={() => abrirProjeto(topic.id)}
+                    aria-current={selectedTopicId === topic.id ? "page" : undefined}
+                    className="item"
                   >
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: topic.color }}
-                      aria-hidden="true"
-                    />
-                    <span className="min-w-0 flex-1 truncate">{topic.name}</span>
+                    <Icone nome="arquivar" tamanho={18} />
+                    <span className="min-w-0 truncate">{topic.name}</span>
                   </button>
                 ))}
-              </div>
+              </Secao>
             )}
-          </div>
+          </section>
         </div>
 
-        {!criandoTopico ? (
-          <button
-            onClick={() => setCriandoTopico(true)}
-            className="min-h-[44px] border-t border-[var(--border)] px-5 text-left text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface)]"
-          >
-            + Novo projeto
-          </button>
-        ) : (
-          <form onSubmit={handleAddTopic} className="border-t border-[var(--border)] p-3">
-            <div className="mb-1.5 flex gap-1">
-              {(["project", "wishlist"] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setNewTopicKind(k)}
-                  aria-pressed={newTopicKind === k}
-                  className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                    newTopicKind === k
-                      ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                      : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface2)]"
-                  }`}
-                >
-                  {k === "wishlist" ? "Desejos" : "Tarefas"}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setCriandoTopico(false)}
-                aria-label="Cancelar novo projeto"
-                className="shrink-0 rounded-md px-2 text-[var(--muted)] hover:bg-[var(--surface2)]"
-              >
-                ×
-              </button>
-            </div>
-
-            {gruposOrdenados.length > 0 && !criandoGrupo && (
-              <select
-                value={newTopicGroupId || gruposOrdenados[0]?.id || ""}
-                onChange={(e) => setNewTopicGroupId(e.target.value)}
-                aria-label="Grupo do novo tópico"
-                className="mb-1.5 min-h-[32px] w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[11px] text-[var(--foreground)] outline-none focus:border-[var(--focus)]"
-              >
-                {gruposOrdenados.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            )}
-
-            {criandoGrupo ? (
-              <div className="mb-1.5 flex gap-1.5">
-                <input
-                  autoFocus
-                  value={novoGrupoNome}
-                  onChange={(e) => setNovoGrupoNome(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      criarGrupo(e);
-                    }
-                    if (e.key === "Escape") setCriandoGrupo(false);
-                  }}
-                  placeholder="Nome do grupo — ex: Estudos"
-                  aria-label="Nome do novo grupo"
-                  className="min-h-[32px] min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[11px] text-[var(--foreground)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--focus)]"
-                />
-                <button
-                  type="button"
-                  onClick={criarGrupo}
-                  className="min-h-[32px] shrink-0 rounded-md bg-[var(--accent)] px-2.5 text-[11px] font-medium text-[var(--accent-ink)]"
-                >
-                  Criar
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setCriandoGrupo(true)}
-                className="mb-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--foreground)]"
-              >
-                + Novo grupo
-              </button>
-            )}
-
-            <div className="flex gap-1.5">
-              <input
-                autoFocus
-                value={newTopic}
-                onChange={(e) => setNewTopic(e.target.value)}
-                placeholder={newTopicKind === "wishlist" ? "Nova lista de desejos..." : "Novo projeto..."}
-                aria-label="Nome do novo tópico"
-                className="min-h-[40px] min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--focus)]"
+        <div className="relative border-t border-[var(--border)] pb-[env(safe-area-inset-bottom)]">
+          {criando ? (
+            <div className="max-h-[60dvh] overflow-y-auto p-3">
+              <NovoProjeto
+                aoCancelar={() => setCriando(false)}
+                aoCriar={(topic) => {
+                  setCriando(false);
+                  // Criado dentro de um grupo fechado, nasceria escondido.
+                  const grupo = topic.groupId ?? SEM_GRUPO_ID;
+                  if (fechados.has(grupo)) alternarGrupo(grupo);
+                  abrirProjeto(topic.id);
+                }}
               />
-              <button
-                type="submit"
-                aria-label="Adicionar tópico"
-                className="min-h-[40px] shrink-0 rounded-md bg-[var(--accent)] px-3 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-dark)]"
-              >
-                +
-              </button>
             </div>
-          </form>
-        )}
-
-        {syncAvailable && (
-          <button
-            onClick={onOpenAccount}
-            className="flex min-h-[44px] items-center gap-2 border-t border-[var(--border)] px-3 text-left text-xs text-[var(--muted)] hover:bg-[var(--surface)]"
-          >
-            {user ? (
-              <>
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: SYNC_DOT_COLOR[syncStatus] }}
-                  aria-hidden="true"
-                />
-                <span className="min-w-0 flex-1 truncate">{user.email}</span>
-              </>
-            ) : (
-              <span>Entrar pra sincronizar entre aparelhos</span>
-            )}
-          </button>
-        )}
+          ) : (
+            <>
+              <div className="relative h-16 [@media(max-height:760px)]:hidden">
+                <Serra versao="ampla" className="[mask-image:linear-gradient(to_bottom,transparent,black_60%)]" />
+              </div>
+              <div className="space-y-1 p-2">
+                <button onClick={() => setCriando(true)} className="botao w-full">
+                  <Icone nome="adicionar" tamanho={18} />
+                  Novo projeto
+                </button>
+                {syncAvailable && (
+                  <button onClick={onOpenAccount} className="item py-1.5">
+                    <Icone nome="conta" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm leading-tight">{user ? user.email : "Entrar"}</span>
+                      {user && (
+                        <span className="mt-0.5 flex items-center gap-1.5 text-xs font-normal text-[var(--muted)]">
+                          <span
+                            className="h-2 w-2 shrink-0 rounded-full"
+                            style={{ backgroundColor: SINCRONIA[syncStatus].cor }}
+                            aria-hidden="true"
+                          />
+                          {SINCRONIA[syncStatus].texto}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </aside>
 
-      {confirmDelete && pendingDelete && (
+      {excluindo && (
         <ConfirmDialog
-          title="Excluir tópico"
+          title="Excluir projeto"
           message={
-            pendingDeleteActive > 0
-              ? `"${pendingDelete.name}" ainda tem ${pendingDeleteActive} ${pendingDeleteActive === 1 ? "tarefa ativa" : "tarefas ativas"}. Elas vão para a lixeira e podem ser restauradas.`
-              : `As tarefas de "${pendingDelete.name}" vão para a lixeira e podem ser restauradas.`
+            pendentes > 0
+              ? `"${excluindo.name}" ainda tem ${pendentes} ${pendentes === 1 ? "tarefa em aberto" : "tarefas em aberto"}. Elas vão pra lixeira e podem ser restauradas.`
+              : `As tarefas de "${excluindo.name}" vão pra lixeira e podem ser restauradas.`
           }
-          confirmLabel="Excluir tópico"
+          confirmLabel="Excluir projeto"
           danger
-          onCancel={() => setConfirmDelete(null)}
+          onCancel={() => setExcluindo(null)}
           onConfirm={() => {
-            deleteTopic(confirmDelete);
-            if (selectedTopicId === confirmDelete) onSelectTopic(null);
-            setConfirmDelete(null);
-            showToast("Tópico excluído. As tarefas estão na lixeira.");
+            deleteTopic(excluindo.id);
+            if (selectedTopicId === excluindo.id) onSelectTopic(null);
+            setExcluindo(null);
+            showToast("Projeto excluído. As tarefas estão na lixeira.");
           }}
         />
       )}

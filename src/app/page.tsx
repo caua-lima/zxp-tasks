@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { AppProvider, useApp } from "@/context/AppContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ExecucaoProvider, useExecucao } from "@/context/ExecucaoContext";
-import { Sidebar, ViewKey } from "@/components/Sidebar";
+import { NavegacaoInferior } from "@/components/NavegacaoInferior";
+import { Sidebar } from "@/components/Sidebar";
 import { MindMap } from "@/components/MindMap";
 import { TopBar } from "@/components/TopBar";
+import { Icone } from "@/components/ui/Icone";
 import { TodayView } from "@/components/today/TodayView";
 import { ResumoDosProjetos } from "@/components/schedule/ResumoDosProjetos";
 import { ScheduleView } from "@/components/schedule/ScheduleView";
@@ -26,6 +28,9 @@ import { ShortcutsHelp } from "@/components/shared/ShortcutsHelp";
 import { ToastProvider } from "@/components/shared/Toast";
 import { PuxarParaRecarregar } from "@/components/shared/PuxarParaRecarregar";
 import { PortaDeEntrada } from "@/components/shared/PortaDeEntrada";
+import { temCamadaAberta } from "@/components/shared/modal-stack";
+import { ehDono } from "@/lib/acessos";
+import { Acao, ACESSOS, DESTINOS, lerTecla, nomeDaTela, PESSOAL, teclaDoDestino, ViewKey } from "@/lib/navegacao";
 import { SortKey, TaskFilters } from "@/lib/task-filters";
 import { Task } from "@/lib/types";
 
@@ -59,9 +64,10 @@ function AvisoDeArmazenamento({
   return (
     <div
       role="alert"
-      className="border-b border-[var(--warning)] bg-[var(--surface2)] px-4 py-2 text-xs text-[var(--foreground)]"
+      className="flex items-start gap-2 border-b border-[var(--warning)] bg-[var(--surface2)] px-4 py-2.5 text-sm text-[var(--foreground)]"
     >
-      ⚠️ {texto[tipo]}
+      <Icone nome="alerta" className="text-[var(--warning)]" />
+      {texto[tipo]}
     </div>
   );
 }
@@ -75,8 +81,7 @@ function destinoDaUrl(): { tela: ViewKey; projeto: string | null } {
   const q = new URLSearchParams(window.location.search);
   const projeto = q.get("projeto");
   if (projeto) return { tela: "project", projeto };
-  const telas: ViewKey[] = ["schedule", "goals", "metas", "today", "report", "mindmap", "review", "acessos"];
-  return { tela: telas.find((t) => t === q.get("tela")) ?? "schedule", projeto: null };
+  return { tela: DESTINOS.find((d) => d.view === q.get("tela"))?.view ?? "schedule", projeto: null };
 }
 
 function HomeInner() {
@@ -92,6 +97,7 @@ function HomeInner() {
   }, []);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const fecharMenu = useCallback(() => setSidebarOpen(false), []);
   const [filters, setFilters] = useState<TaskFilters>({});
   const [sortKey, setSortKey] = useState<SortKey>("priority");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -102,23 +108,9 @@ function HomeInner() {
   const [quickTask, setQuickTask] = useState<Task | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
 
-  const pendingGoTo = useRef(false);
-
   const selectedTopic = topics.find((t) => t.id === selectedTopicId);
 
-  const title = useMemo(() => {
-    if (view === "schedule") return "Cronograma";
-    if (view === "goals") return "Projetos";
-    if (view === "metas") return "Metas";
-    if (view === "today") return "Hoje";
-    if (view === "review") return "Revisão semanal";
-    if (view === "report") return "Relatório";
-    if (view === "acessos") return "Gerenciar acessos";
-    if (view === "mindmap") return "Mapa mental";
-    if (view === "project") return selectedTopic?.name ?? "Projeto";
-    if (!selectedTopicId) return "Todos os tópicos";
-    return selectedTopic?.name ?? "Todos os tópicos";
-  }, [view, selectedTopicId, selectedTopic]);
+  const title = view === "project" ? (selectedTopic?.name ?? "Projeto") : nomeDaTela(view);
 
   const openNewTask = useCallback(() => {
     setQuickTask(null);
@@ -130,87 +122,59 @@ function HomeInner() {
     setQuickOpen(true);
   }, []);
 
+  // O listener é preso uma vez; o que cada ação faz agora vem por aqui.
+  const executar = useRef<(acao: Acao) => boolean>(() => false);
   useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setPaletteOpen(true);
-        return;
-      }
-      if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-
-      // Sequência "g" + destino, no estilo dos apps de teclado.
-      if (pendingGoTo.current) {
-        pendingGoTo.current = false;
-        const destino: Record<string, ViewKey> = {
-          c: "schedule",
-          o: "goals",
-          h: "today",
-          m: "mindmap",
-          r: "review",
-          l: "report",
-        };
-        const alvo = destino[e.key.toLowerCase()];
-        if (alvo) {
-          e.preventDefault();
-          setView(alvo);
-          return;
-        }
-      }
-
-      const key = e.key.toLowerCase();
-      if (key === "g") {
-        pendingGoTo.current = true;
-        return;
-      }
-      if (key === "n") {
-        e.preventDefault();
-        openNewTask();
-      } else if (key === "/") {
-        e.preventDefault();
-        setPaletteOpen(true);
-      } else if (e.key === "?") {
-        e.preventDefault();
-        setHelpOpen(true);
-      } else if (key === "e" || key === "d") {
+    /** `false` = não havia o que fazer, e a tecla continua sendo do navegador. */
+    executar.current = (acao) => {
+      if (typeof acao === "object") setView(acao.ir);
+      else if (acao === "buscar") setPaletteOpen(true);
+      else if (acao === "nova") openNewTask();
+      else if (acao === "ajuda") setHelpOpen(true);
+      else {
         const lastId = getLastOpenedTaskId();
-        const task = lastId ? tasks.find((t) => t.id === lastId) : undefined;
-        if (!task) return;
-        e.preventDefault();
-        if (key === "e") {
-          openTask(task);
-        } else if (task.status !== "done") {
-          concluir({ taskId: task.id });
-        }
+        const task = lastId ? tasks.find((t) => t.id === lastId && !t.deletedAt) : undefined;
+        if (!task) return false;
+        if (acao === "editar") openTask(task);
+        else if (task.status !== "done") concluir({ taskId: task.id });
       }
+      return true;
+    };
+  });
+
+  useEffect(() => {
+    let prefixoMs: number | null = null;
+    function onKey(e: KeyboardEvent) {
+      const r = lerTecla(e, {
+        digitando: isTyping(e.target),
+        camadaAberta: temCamadaAberta(),
+        prefixoMs,
+        agoraMs: e.timeStamp,
+      });
+      prefixoMs = r.prefixoMs;
+      if (r.acao && executar.current(r.acao)) e.preventDefault();
     }
+    const esquecer = () => {
+      prefixoMs = null;
+    };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [openNewTask, openTask, getLastOpenedTaskId, tasks, concluir]);
+    window.addEventListener("blur", esquecer);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", esquecer);
+    };
+  }, []);
 
   const commands: Command[] = useMemo(
     () => [
       { id: "new", label: "Nova tarefa", hint: "N", run: openNewTask },
-      { id: "schedule", label: "Ir para Cronograma", hint: "G C", run: () => setView("schedule") },
-      { id: "goals", label: "Ir para Projetos", hint: "G P", run: () => setView("goals") },
-      { id: "metas", label: "Ir para Metas", run: () => setView("metas") },
-      { id: "today", label: "Ir para Hoje (foco)", hint: "G H", run: () => setView("today") },
-      { id: "mind", label: "Ir para Mapa mental", hint: "G M", run: () => setView("mindmap") },
-      {
-        id: "review",
-        label: "Ir para Revisão semanal",
-        hint: "G R",
-        run: () => setView("review"),
-      },
-      {
-        id: "report",
-        label: "Ir para Relatório",
-        hint: "G L",
-        run: () => setView("report"),
-      },
-      { id: "marcos", label: "Ir para Marcos", run: () => router.push("/marcos") },
-      { id: "contagem", label: "Ir para Contagem", run: () => router.push("/contagem") },
-      { id: "sono", label: "Ir para Sono", run: () => router.push("/sono") },
+      ...DESTINOS.filter((d) => d !== ACESSOS || ehDono(user)).map((d) => ({
+        id: d.view,
+        label: `Ir para ${d.rotulo}`,
+        hint: teclaDoDestino(d),
+        run: () => setView(d.view),
+      })),
+      ...PESSOAL.map((r) => ({ id: r.href, label: `Ir para ${r.rotulo}`, run: () => router.push(r.href) })),
       { id: "sos", label: "Estou com vontade agora", run: () => router.push("/ajuda?sos=1") },
       { id: "data", label: "Abrir dados e backup", run: () => setDataOpen(true) },
       {
@@ -219,14 +183,6 @@ function HomeInner() {
         run: () => setAccountOpen(true),
       },
       { id: "help", label: "Mostrar atalhos", hint: "?", run: () => setHelpOpen(true) },
-      {
-        id: "all-topics",
-        label: "Ver todos os tópicos",
-        run: () => {
-          setSelectedTopicId(null);
-          setView("goals");
-        },
-      },
       ...topics
         .filter((t) => !t.archivedAt && !t.deletedAt)
         .map((t) => ({
@@ -264,13 +220,12 @@ function HomeInner() {
         view={view}
         onChangeView={setView}
         open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
+        onClose={fecharMenu}
         onOpenAccount={() => setAccountOpen(true)}
       />
       <main className="flex min-w-0 flex-1 flex-col">
         <TopBar
           title={title}
-          onMenuClick={() => setSidebarOpen(true)}
           filters={filters}
           onChangeFilters={setFilters}
           sortKey={sortKey}
@@ -323,10 +278,16 @@ function HomeInner() {
               <ProjectView topicId={selectedTopicId} />
             ) : (
               <div className="p-6 text-center text-sm text-[var(--muted)]">
-                Escolha um tópico na barra lateral.
+                Escolha um projeto no menu.
               </div>
             ))}
         </PuxarParaRecarregar>
+        <NavegacaoInferior
+          view={view}
+          onChangeView={setView}
+          menuAberto={sidebarOpen}
+          onMais={() => setSidebarOpen(true)}
+        />
       </main>
 
       {paletteOpen && (

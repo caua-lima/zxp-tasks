@@ -30,6 +30,9 @@ export const viewport: Viewport = {
   themeColor: FUNDO,
   width: "device-width",
   initialScale: 1,
+  // O conteúdo vai até as bordas do aparelho; quem toca nelas (topo, barra
+  // inferior, diálogos) soma `env(safe-area-inset-*)`. Zoom continua liberado.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

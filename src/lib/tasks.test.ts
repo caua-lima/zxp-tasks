@@ -56,6 +56,7 @@ import {
   getTaskPriorityScore,
   checklistProgress,
   suggestFocusTasks,
+  contarEmAberto,
 } from "./task-utils";
 import { filterTasks, sortTasks } from "./task-filters";
 import { classificarErroDeGravacao, interpretarConteudoSalvo } from "./storage";
@@ -3021,4 +3022,21 @@ test("migração aceita o teto de auto-conclusão só quando é um número posit
   assert.equal(b.topics.find((t) => t.id === "a")!.autoCompleteMinutes, 45);
   assert.equal(b.topics.find((t) => t.id === "b")!.autoCompleteMinutes, undefined);
   assert.equal(b.topics.find((t) => t.id === "c")!.autoCompleteMinutes, undefined);
+});
+
+test("em aberto conta só pendência de projeto vivo: desejo, feita, arquivada e lixeira ficam fora", () => {
+  const topics = [
+    topic({ id: "a" }),
+    topic({ id: "arq", archivedAt: "2026-09-02T10:00:00.000Z" }),
+    topic({ id: "des", kind: "wishlist" }),
+  ];
+  const tasks = [
+    tarefa({ id: "1", topicId: "a" }),
+    tarefa({ id: "2", topicId: "a", status: "doing" }),
+    tarefa({ id: "3", topicId: "a", status: "done" }),
+    tarefa({ id: "4", topicId: "a", deletedAt: "2026-09-02T10:00:00.000Z" }),
+    tarefa({ id: "5", topicId: "arq" }),
+    tarefa({ id: "6", topicId: "des" }),
+  ];
+  assert.equal(contarEmAberto(tasks, topics), 2);
 });

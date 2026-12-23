@@ -129,3 +129,14 @@ export function findStuckTopic(tasks: Task[], topics: Topic[]): Topic | null {
 export function visibleTasks(tasks: Task[]): Task[] {
   return tasks.filter(isActive);
 }
+
+/**
+ * Quantas tarefas faltam. Desejo não entra: "comprar um tripé" não é pendência,
+ * e o que está em projeto arquivado ou na lixeira também não.
+ */
+export function contarEmAberto(tasks: Task[], topics: Topic[]): number {
+  const valem = new Set(
+    topics.filter((t) => !t.archivedAt && !t.deletedAt && t.kind !== "wishlist").map((t) => t.id)
+  );
+  return visibleTasks(tasks).filter((t) => t.status !== "done" && valem.has(t.topicId)).length;
+}
