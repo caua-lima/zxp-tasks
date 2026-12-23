@@ -295,6 +295,10 @@ function migrateScheduleBlock(raw: unknown): ScheduleBlock | null {
       ? [...new Set(r.metaIds.filter((id): id is string => typeof id === "string" && !!id))]
       : undefined,
     sessions: migrateSessions(r.sessions),
+    limiteDesdeMs:
+      typeof r.limiteDesdeMs === "number" && Number.isFinite(r.limiteDesdeMs) && r.limiteDesdeMs > 0
+        ? r.limiteDesdeMs
+        : undefined,
   };
 }
 

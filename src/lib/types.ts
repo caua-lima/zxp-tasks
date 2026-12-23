@@ -277,6 +277,12 @@ export interface ScheduleBlock {
    * `schedule.ts`) cobre esse caso sem inventar precisão que não existe.
    */
   sessions?: Sessao[];
+  /**
+   * Acumulado que o bloco já tinha quando a pessoa mandou continuar DEPOIS de
+   * ele bater no teto do projeto (`autoCompleteMinutes`). O teto passa a contar
+   * daqui, uma vez por retomada explícita; o tempo feito continua inteiro.
+   */
+  limiteDesdeMs?: number;
 }
 
 /**
