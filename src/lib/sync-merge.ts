@@ -1,3 +1,4 @@
+import { normalizarSessoes } from "./tempo";
 import { Board, Meta, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
 
 /**
@@ -133,10 +134,26 @@ function conflitoDeMeta(temBase: boolean) {
  * Menos quando quem vence está na lixeira porque a tarefa SAIU do Market: lixeira
  * com ligação é um pedido de exclusão, e apagaria de lá, pra todo mundo, algo que
  * ninguém mandou apagar.
+ *
+ * O andamento (coluna, conclusão) também é mesclado à parte: iniciar no PC e
+ * corrigir o título no celular são duas mudanças diferentes, e a do celular,
+ * por ser mais nova, devolvia a tarefa pra "A fazer" com o relógio correndo.
  */
+const ANDAMENTO = ["status", "completedAt", "recurrenceSpawned"] as const;
+const andamento = (t: Task | undefined) => ANDAMENTO.map((k) => t?.[k] ?? null);
+
 function conflitoDeTarefa(temBase: boolean) {
   return (l: Task, r: Task, b: Task | undefined): Task => {
-    const vence = escolher(l, r, temBase);
+    let vence = escolher(l, r, temBase);
+    const perde = vence === l ? r : l;
+    if (b && igual(andamento(vence), andamento(b)) && !igual(andamento(perde), andamento(b))) {
+      vence = {
+        ...vence,
+        status: perde.status,
+        completedAt: perde.completedAt,
+        recurrenceSpawned: perde.recurrenceSpawned,
+      };
+    }
     if (vence.deletedAt && vence.market === "saiu") return vence;
     if (igual(l.market, b?.market)) return { ...vence, market: r.market };
     if (igual(r.market, b?.market)) return { ...vence, market: l.market };
@@ -151,6 +168,77 @@ function conflitoDeTopico(temBase: boolean) {
     if (!vence.market) return vence;
     const excluir = [...new Set([...(l.market?.excluir ?? []), ...(r.market?.excluir ?? [])])];
     return { ...vence, market: { ...vence.market, excluir } };
+  };
+}
+
+/**
+ * O mesmo bloco mexido nos dois aparelhos.
+ *
+ * Bloco não tem `updatedAt`, então o que cada lado mudou é visto campo a campo
+ * contra a versão em comum: pausar no celular e renomear no PC valem os dois. O
+ * tempo anda junto, como um campo só. Se os DOIS mexeram no tempo, ficam todos os
+ * trechos trabalhados, e o estado (correndo, pausado, concluído) é o do gesto
+ * mais recente.
+ */
+const DO_TEMPO = [
+  "startedAt", "accumulatedMs", "sessions", "completedAt", "skippedAt", "parkedAt", "resumedAt", "limiteDesdeMs",
+] as const satisfies readonly (keyof ScheduleBlock)[];
+type Tempo = Pick<ScheduleBlock, (typeof DO_TEMPO)[number]>;
+const tempoDe = (b: ScheduleBlock) => Object.fromEntries(DO_TEMPO.map((k) => [k, b[k]])) as unknown as Tempo;
+
+function ultimoGesto(b: ScheduleBlock): number {
+  return Math.max(
+    0,
+    ...[b.startedAt, b.completedAt, b.skippedAt, b.parkedAt, b.resumedAt, ...(b.sessions ?? []).map((s) => s.end)]
+      .map((v) => Date.parse(v ?? ""))
+      .filter((ms) => !Number.isNaN(ms))
+  );
+}
+
+function juntarTempo(l: ScheduleBlock, r: ScheduleBlock): Tempo {
+  const [a, b] = [ultimoGesto(l), ultimoGesto(r)];
+  // Empate resolvido pelo conteúdo, pra os dois aparelhos escolherem igual.
+  const [vence, perde] = a > b || (a === b && assinatura(tempoDe(l)) > assinatura(tempoDe(r))) ? [l, r] : [r, l];
+  const trechos = [...(l.sessions ?? []), ...(r.sessions ?? [])];
+  let startedAt = vence.startedAt;
+  if (perde.startedAt && !vence.startedAt) {
+    // Fechado de um lado, correndo do outro: o que correu até o fechamento conta.
+    const fim = Math.max(a, b);
+    if (fim > Date.parse(perde.startedAt)) trechos.push({ start: perde.startedAt, end: new Date(fim).toISOString() });
+  } else if (perde.startedAt && startedAt && Date.parse(perde.startedAt) < Date.parse(startedAt)) {
+    startedAt = perde.startedAt;
+  }
+  const sessions = normalizarSessoes(trechos);
+  if (startedAt) {
+    // Trecho já fechado que alcança o que está correndo: não conta duas vezes.
+    const ate = Math.max(0, ...sessions.filter((s) => s.start <= startedAt!).map((s) => Date.parse(s.end)));
+    if (ate > Date.parse(startedAt)) startedAt = new Date(ate).toISOString();
+  }
+  const soma = (s: { start: string; end: string }[] | undefined) =>
+    normalizarSessoes(s ?? []).reduce((t, x) => t + Date.parse(x.end) - Date.parse(x.start), 0);
+  // Tempo digitado ou antigo, sem horário: vale o maior, que nunca inventa.
+  const semHorario = Math.max(0, ...[l, r].map((x) => x.accumulatedMs - soma(x.sessions)));
+  return {
+    ...tempoDe(vence),
+    startedAt,
+    sessions: sessions.length > 0 ? sessions : undefined,
+    accumulatedMs: soma(sessions) + semHorario,
+  };
+}
+
+function conflitoDeBloco(temBase: boolean) {
+  return (l: ScheduleBlock, r: ScheduleBlock, b: ScheduleBlock | undefined): ScheduleBlock => {
+    const vence = { ...escolher(l, r, temBase) } as Record<keyof ScheduleBlock, unknown>;
+    if (b) {
+      for (const k of new Set([...Object.keys(l), ...Object.keys(r)]) as Set<keyof ScheduleBlock>) {
+        if (igual(l[k], b[k])) vence[k] = r[k];
+        else if (igual(r[k], b[k])) vence[k] = l[k];
+      }
+    }
+    const mesclado = vence as unknown as ScheduleBlock;
+    if (b && igual(tempoDe(l), tempoDe(b))) return { ...mesclado, ...tempoDe(r) };
+    if (b && igual(tempoDe(r), tempoDe(b))) return { ...mesclado, ...tempoDe(l) };
+    return { ...mesclado, ...juntarTempo(l, r) };
   };
 }
 
@@ -181,7 +269,7 @@ export function sincronizarQuadros(local: Board, base: Board | null, remoto: Boa
     base?.schedule ?? null,
     remoto.schedule,
     porId,
-    padrao
+    conflitoDeBloco(temBase)
   );
   const metas = mesclarPorChave(
     local.metas ?? [],
