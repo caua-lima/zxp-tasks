@@ -2,8 +2,20 @@ process.env.TZ = "America/Sao_Paulo";
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { ScheduleBlock } from "./types";
-import { elapsedMs, tempoPorConcorrencia, wallClockMs } from "./schedule";
+import { emptyBoard, ScheduleBlock } from "./types";
+import { elapsedMs } from "./schedule";
+import { montarRelatorio } from "./report";
+import { migrateBoard } from "./task-migrations";
+import {
+  corrigirTempo,
+  resumoDoDia,
+  blocosDoPeriodo,
+  tempoDoBloco,
+  tempoDoPeriodo,
+  tempoDosProjetos,
+  tempoPorConcorrencia,
+  wallClockMs,
+} from "./tempo";
 
 const MIN = 60_000;
 const DIA = "2026-12-23";
@@ -66,5 +78,121 @@ describe("um minuto de trabalho entra uma vez só", () => {
   test("o trecho aberto conta até o instante de referência, e o intervalo fica fora", () => {
     const blocos = [bloco("a", [["09:00"]]), bloco("cafe", [["09:10", "09:20"]], { isBreak: true })];
     assert.equal(wallClockMs(blocos, ms("09:35")), 35 * MIN);
+  });
+});
+
+describe("dias que se cruzam", () => {
+  // 23h40–00h20 no bloco do dia 23 e 00h00–00h30 no do dia 24.
+  const blocos = [
+    bloco("a", [["23:40", "24 00:20"]]),
+    bloco("b", [["24 00:00", "24 00:30"]], { date: "2026-12-24" }),
+  ];
+  const FIM = ms("24 08:00");
+  const min = (de: string, ate: string) => tempoDoPeriodo(blocos, de, ate, FIM).relogioMs / MIN;
+
+  test("o trecho dividido fica com quem começou antes: 40 num dia, 10 no outro", () => {
+    assert.equal(min("2026-12-23", "2026-12-23"), 40);
+    assert.equal(min("2026-12-24", "2026-12-24"), 10);
+    assert.equal(min("2026-12-23", "2026-12-24"), 50);
+  });
+
+  test("o relatório fecha: total, dias e faixas dão o mesmo número", () => {
+    const r = montarRelatorio({ ...emptyBoard(), schedule: blocos }, "2026-12-22", "2026-12-24", FIM);
+    assert.equal(r.totalRelogioMs, 50 * MIN);
+    assert.equal(r.dias.reduce((s, d) => s + d.relogioMs, 0), 50 * MIN);
+    assert.equal(r.concorrencia.reduce((s, f) => s + f.ms, 0), 50 * MIN);
+    assert.equal(r.melhorDia!.date, "2026-12-23");
+  });
+
+  test("a ordem em que os blocos estão guardados não muda nada", () => {
+    const ida = tempoDoPeriodo(blocos, "2026-12-23", "2026-12-24", FIM);
+    assert.deepEqual(tempoDoPeriodo([...blocos].reverse(), "2026-12-23", "2026-12-24", FIM).porDia, new Map([...ida.porDia]));
+  });
+
+  test("Hoje e Cronograma usam o mesmo resumo, só com os vizinhos que importam", () => {
+    const longe = bloco("longe", [["20 10:00", "20 11:00"]], { date: "2026-12-20" });
+    const medir = blocosDoPeriodo([...blocos, longe], "2026-12-24", "2026-12-24");
+    assert.deepEqual(medir.map((b) => b.id), ["b", "a"]);
+    assert.equal(resumoDoDia([blocos[1]], medir, "2026-12-24", FIM).relogioMs, 10 * MIN);
+  });
+});
+
+describe("projetos juntos", () => {
+  const blocos = [
+    bloco("a", [["10:00", "10:30"]], { topicId: "p" }),
+    bloco("b", [["10:00", "10:30"]], { topicId: "p" }),
+    bloco("c", [["10:20", "11:00"]], { topicId: "q" }),
+    bloco("d", [["11:00", "11:10"]]),
+    bloco("cafe", [["10:00", "11:00"]], { topicId: "q", isBreak: true }),
+  ];
+  const t = tempoDosProjetos(blocos, DIA, DIA, ms("12:00"));
+
+  test("duas tarefas do mesmo projeto não dobram o projeto", () => {
+    assert.deepEqual(
+      t.projetos.map((p) => [p.topicId, p.relogioMs / MIN, p.compartilhadoMs / MIN]),
+      [["q", 40, 10], ["p", 30, 10], [null, 10, 0]]
+    );
+  });
+
+  test("as faixas exclusivas mais a compartilhada fecham o relógio do dia", () => {
+    const exclusivo = [...t.exclusivoMs.values()].reduce((s, v) => s + v, 0);
+    assert.equal(t.compartilhadoMs, 10 * MIN);
+    assert.equal(exclusivo + t.compartilhadoMs, wallClockMs(blocos, ms("12:00")));
+  });
+});
+
+describe("registro incompleto ou estragado", () => {
+  const FIM = ms("12:00");
+
+  test("a mesma sessão repetida no bloco não vira simultaneidade", () => {
+    const b = bloco("a", [["09:00", "09:30"], ["09:00", "09:30"]], { accumulatedMs: 30 * MIN });
+    assert.equal(wallClockMs([b], FIM), 30 * MIN);
+    assert.deepEqual(niveis([b], FIM), { 1: 30 });
+  });
+
+  test("tempo sem nenhuma referência fica à parte, sem horário inventado", () => {
+    const t = tempoDoBloco(bloco("a", [], { accumulatedMs: 30 * MIN }), FIM);
+    assert.deepEqual(t, { trechos: [], estimadoMs: 0, semHorarioMs: 30 * MIN });
+  });
+
+  test("“Já fiz” não rouba o tempo do que estava correndo na mesma hora", () => {
+    const fiz = bloco("fiz", [], { plannedMinutes: 40, accumulatedMs: 40 * MIN, completedAt: hora("11:00") });
+    const r = resumoDoDia([], [fiz, bloco("a", [["10:20", "11:00"]])], DIA, FIM);
+    assert.deepEqual([r.relogioMs, r.semHorarioMs, r.concorrencia.length], [40 * MIN, 40 * MIN, 1]);
+  });
+
+  test("registrado hoje num bloco de ontem continua sendo de ontem", () => {
+    const b = bloco("a", [], { date: "2026-12-22", accumulatedMs: 25 * MIN, completedAt: hora("09:00") });
+    assert.equal(tempoDoPeriodo([b], DIA, DIA, FIM).semHorarioMs, 0);
+    assert.equal(tempoDoPeriodo([b], "2026-12-22", "2026-12-22", FIM).semHorarioMs, 25 * MIN);
+  });
+
+  test("bloco antigo que parou num horário conhecido é reconstruído e marcado como estimado", () => {
+    const t = tempoDoBloco(bloco("a", [], { accumulatedMs: 25 * MIN, parkedAt: hora("09:00") }), FIM);
+    assert.deepEqual(t.trechos, [{ inicio: ms("08:35"), fim: ms("09:00") }]);
+    assert.equal(t.estimadoMs, 25 * MIN);
+  });
+
+  test("início ilegível não contamina o total, nem ao carregar nem ao medir", () => {
+    const ruim = bloco("a", [], { startedAt: "ontem", accumulatedMs: 5 * MIN });
+    assert.equal(elapsedMs(ruim, FIM), 5 * MIN);
+    assert.equal(migrateBoard({ topics: [], tasks: [], schedule: [ruim] }).schedule[0].startedAt, undefined);
+  });
+
+  test("sessão em outro fuso é comparada como instante, não como texto", () => {
+    const b = migrateBoard({
+      topics: [], tasks: [],
+      schedule: [{ ...bloco("a", []), sessions: [{ start: "2026-12-23T09:00:00-03:00", end: "2026-12-23T12:30:00Z" }] }],
+    }).schedule[0];
+    assert.deepEqual(b.sessions, [{ start: "2026-12-23T12:00:00.000Z", end: "2026-12-23T12:30:00.000Z" }]);
+  });
+
+  test("corrigir o tempo pra menos corta o fim, que é onde esqueceram de parar", () => {
+    const b = corrigirTempo(bloco("a", [["09:00", "09:20"], ["10:00", "13:00"]]), 40 * MIN);
+    assert.deepEqual(b.sessions, [
+      { start: hora("09:00"), end: hora("09:20") },
+      { start: hora("10:00"), end: hora("10:20") },
+    ]);
+    assert.equal(wallClockMs([b], ms("14:00")), 40 * MIN);
   });
 });

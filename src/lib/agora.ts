@@ -42,3 +42,12 @@ const semAssinatura = () => () => {};
 export function useAgora(ativo = true): number {
   return useSyncExternalStore(ativo ? assinar : semAssinatura, () => agora, () => agora);
 }
+
+/**
+ * O mesmo relógio, mudando só de minuto em minuto: pra somas de período, que
+ * são caras de refazer e ninguém lê em segundos.
+ */
+export function useMinuto(ativo = true): number {
+  const minuto = () => Math.floor(agora / 60_000) * 60_000;
+  return useSyncExternalStore(ativo ? assinar : semAssinatura, minuto, minuto);
+}

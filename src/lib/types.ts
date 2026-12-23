@@ -273,8 +273,8 @@ export interface ScheduleBlock {
    * tempo de RELÓGIO o dia teve", que é diferente de somar a duração de
    * cada bloco quando dois rodam ao mesmo tempo: 3h de duas tarefas juntas
    * são 3h de relógio, não 6h. Bloco de antes deste campo existir
-   * simplesmente não tem sessão registrada — `allSessions` (em
-   * `schedule.ts`) cobre esse caso sem inventar precisão que não existe.
+   * simplesmente não tem sessão registrada — `tempoDoBloco` (em `tempo.ts`)
+   * cobre esse caso sem inventar precisão que não existe.
    */
   sessions?: Sessao[];
   /**
@@ -371,10 +371,10 @@ export interface BoardSettings {
    * Deixa mais de um cronômetro correr ao mesmo tempo.
    *
    * Desligado, começar um bloco pausa o que estiver rodando — bom pra quem
-   * troca de tarefa. Ligado, os cronômetros somam em paralelo: dez minutos
-   * de relógio com dois blocos ligados viram vinte minutos no total do dia.
-   * Isso é proposital (o total passa a significar "tempo dedicado", não
-   * "tempo de relógio"), e a tela avisa quando está acontecendo.
+   * troca de tarefa. Ligado, começar um não mexe no outro. Cada cartão conta o
+   * próprio tempo inteiro, e o total do dia conta cada minuto uma vez: dez
+   * minutos com dois ligados são dez minutos trabalhados. A preferência decide
+   * quem pausa quem, nunca como o tempo é medido.
    */
   parallelTimers: boolean;
 }

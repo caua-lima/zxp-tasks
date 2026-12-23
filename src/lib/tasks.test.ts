@@ -12,7 +12,7 @@ import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { Board, Programacao, ScheduleBlock, Task, Topic, emptyBoard } from "./types";
 import { migrateBoard } from "./task-migrations";
-import { montarRelatorio, tempoPorProjeto } from "./report";
+import { montarRelatorio } from "./report";
 import {
   aplicarConclusaoNasMetas,
   aplicarMetasDoBloco,
@@ -78,7 +78,6 @@ import { createTask } from "./task-factory";
 import { traduzErroAuth } from "./auth-errors";
 import {
   MINUTE_MS,
-  allSessions,
   blocksOfDay,
   completeBlock,
   elapsedMs,
@@ -92,9 +91,8 @@ import {
   resetBlock,
   scheduleTotals,
   startBlock,
-  wallClockMs,
-  tempoPorConcorrencia,
 } from "./schedule";
+import { tempoDoBloco, tempoPorConcorrencia, wallClockMs } from "./tempo";
 import {
   wishlistTotals,
   isWishlist,
@@ -1307,6 +1305,12 @@ describe("cronograma — cronômetro", () => {
   });
 });
 
+const allSessions = (b: ScheduleBlock, agora = Date.now()) =>
+  tempoDoBloco(b, agora).trechos.map((t) => ({
+    start: new Date(t.inicio).toISOString(),
+    end: new Date(t.fim).toISOString(),
+  }));
+
 describe("relógio do dia (união dos intervalos, não soma das durações)", () => {
   const T0 = new Date("2026-08-16T10:00:00.000Z").getTime();
 
@@ -1822,25 +1826,12 @@ test("relatório separa tempo de trabalho do tempo de intervalo", () => {
     ],
   });
   const r = montarRelatorio(board, "2026-09-06", "2026-09-06");
-  assert.equal(r.totalTrabalhadoMs, 30 * 60_000);
+  // Sem nenhum horário: conta como feito, à parte do relógio.
+  assert.equal(r.totalSemHorarioMs, 30 * 60_000);
+  assert.equal(r.totalRelogioMs, 0);
   assert.equal(r.totalIntervaloMs, 10 * 60_000);
   // Intervalo não pode entrar na contagem de blocos de trabalho.
   assert.equal(r.blocosTotal, 1);
-});
-
-test("duas tarefas em paralelo dobram o trabalhado (de propósito) mas não o relógio do dia", () => {
-  const board = boardDeTeste({
-    schedule: [
-      bloco({ id: "a", date: "2026-09-06", accumulatedMs: 3 * 60 * 60_000 }),
-      bloco({ id: "b", date: "2026-09-06", accumulatedMs: 3 * 60 * 60_000 }),
-    ],
-  });
-  const r = montarRelatorio(board, "2026-09-06", "2026-09-06");
-  // Soma continua contando em dobro — é "tempo dedicado", intencional.
-  assert.equal(r.totalTrabalhadoMs, 6 * 60 * 60_000);
-  // Sem `sessions` (blocos "antigos") cada um vira uma aproximação isolada;
-  // o que importa aqui é que o relógio NUNCA passa da soma das durações.
-  assert.ok(r.totalRelogioMs <= r.totalTrabalhadoMs);
 });
 
 test("6h com duas tarefas juntas: relatório diz 6h de relógio e aponta as 6h em dupla", () => {
@@ -1855,7 +1846,6 @@ test("6h com duas tarefas juntas: relatório diz 6h de relógio e aponta as 6h e
   });
   const r = montarRelatorio(board, "2026-09-06", "2026-09-06");
   assert.equal(r.totalRelogioMs, seisHoras);
-  assert.equal(r.totalTrabalhadoMs, 2 * seisHoras);
   assert.deepEqual(r.concorrencia, [{ nivel: 2, ms: seisHoras }]);
   // A soma das fatias tem que fechar com o relógio do período.
   assert.equal(r.concorrencia.reduce((t, f) => t + f.ms, 0), r.totalRelogioMs);
@@ -1897,8 +1887,8 @@ test("bloco concluído depois da meia-noite aparece como virada de dia", () => {
   assert.equal(r.viradas[0].diaDoBloco, "2026-09-06");
   assert.equal(r.viradas[0].diaDaConclusao, "2026-09-07");
   // O tempo continua contando no dia em que o bloco foi planejado.
-  assert.equal(r.dias[0].elapsedMs, 40 * 60_000);
-  assert.equal(r.dias[1].elapsedMs, 0);
+  assert.equal(r.dias[0].semHorarioMs, 40 * 60_000);
+  assert.equal(r.dias[1].semHorarioMs + r.dias[1].relogioMs, 0);
 });
 
 test("bloco concluído no mesmo dia não vira virada", () => {
@@ -2125,44 +2115,8 @@ test("relatório ignora tempo planejado de bloco livre mas conta o trabalhado", 
   ]};
   const r = montarRelatorio(board, "2026-09-06", "2026-09-06");
   assert.equal(r.totalPlanejadoMs, 0);
-  assert.equal(r.totalTrabalhadoMs, 2 * 60 * 60_000);
+  assert.equal(r.totalRelogioMs, 2 * 60 * 60_000);
   assert.equal(r.blocosFeitos, 1);
-});
-
-test("tempoPorProjeto soma por projeto, do maior pro menor", () => {
-  const board = { ...emptyBoard(), schedule: [
-    bloco({ id: "a", date: "2026-09-01", topicId: "t1", accumulatedMs: 60 * 60_000 }),
-    bloco({ id: "b", date: "2026-09-02", topicId: "t2", accumulatedMs: 30 * 60_000 }),
-    bloco({ id: "c", date: "2026-09-03", topicId: "t1", accumulatedMs: 90 * 60_000 }),
-  ]};
-  assert.deepEqual(tempoPorProjeto(board, "2026-09-01", "2026-09-07"), [
-    { topicId: "t1", elapsedMs: 150 * 60_000 },
-    { topicId: "t2", elapsedMs: 30 * 60_000 },
-  ]);
-});
-
-test("tempoPorProjeto mantém o tempo sem projeto e ignora intervalo", () => {
-  const board = { ...emptyBoard(), schedule: [
-    bloco({ id: "a", date: "2026-09-01", topicId: "t1", accumulatedMs: 60 * 60_000 }),
-    bloco({ id: "b", date: "2026-09-01", accumulatedMs: 20 * 60_000 }),
-    bloco({ id: "c", date: "2026-09-01", accumulatedMs: 15 * 60_000, isBreak: true }),
-  ]};
-  const fatias = tempoPorProjeto(board, "2026-09-01", "2026-09-07");
-  assert.deepEqual(fatias, [
-    { topicId: "t1", elapsedMs: 60 * 60_000 },
-    { topicId: null, elapsedMs: 20 * 60_000 },
-  ]);
-  // A soma das fatias tem que fechar com o total trabalhado do relatório.
-  const total = montarRelatorio(board, "2026-09-01", "2026-09-07").totalTrabalhadoMs;
-  assert.equal(fatias.reduce((a, f) => a + f.elapsedMs, 0), total);
-});
-
-test("tempoPorProjeto ignora dias fora do período", () => {
-  const board = { ...emptyBoard(), schedule: [
-    bloco({ id: "a", date: "2026-08-31", topicId: "t1", accumulatedMs: 60 * 60_000 }),
-    bloco({ id: "b", date: "2026-09-08", topicId: "t1", accumulatedMs: 60 * 60_000 }),
-  ]};
-  assert.deepEqual(tempoPorProjeto(board, "2026-09-01", "2026-09-07"), []);
 });
 
 // ── Tarefa em mais de um projeto ──────────────────────────────────────────
@@ -2383,7 +2337,7 @@ describe("ocorrência programada que não aconteceu", () => {
     const board = { ...emptyBoard(), schedule: [marcarNaoAconteceu(expediente(), "2026-09-10T14:00:00.000Z")] };
     const r = montarRelatorio(board, "2026-09-10", "2026-09-10");
     assert.equal(r.totalRelogioMs, 0);
-    assert.equal(r.totalTrabalhadoMs, 0);
+    assert.equal(r.totalSemHorarioMs, 0);
     assert.equal(r.blocosFeitos, 0);
     assert.equal(r.blocosNaoFeitos, 1);
   });

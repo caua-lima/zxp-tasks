@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
-import { montarRelatorio, tarefasConcluidasNoPeriodo } from "@/lib/report";
-import { formatDuration, rotuloDeConcorrencia } from "@/lib/schedule";
-import { addDaysISO, todayISO } from "@/lib/date-utils";
+import { feitoNoDia, montarRelatorio, tarefasConcluidasNoPeriodo } from "@/lib/report";
+import { useMinuto } from "@/lib/agora";
+import { formatDuration, isRunning } from "@/lib/schedule";
+import { rotuloDeConcorrencia } from "@/lib/tempo";
+import { addDaysISO } from "@/lib/date-utils";
 
 const PERIODOS = [
   { dias: 7, rotulo: "7 dias" },
@@ -42,18 +44,31 @@ function Cartao({
   );
 }
 
+/** O que não veio do cronômetro, dito com todas as letras. */
+function NotaDoTempo({ semHorarioMs, estimadoMs }: { semHorarioMs: number; estimadoMs: number }) {
+  if (semHorarioMs === 0 && estimadoMs === 0) return null;
+  return (
+    <p className="text-[11px] leading-relaxed text-[var(--muted)]">
+      {semHorarioMs > 0 &&
+        `Mais ${formatDuration(semHorarioMs)} registrados sem horário (“Já fiz”), fora do tempo de relógio e somados nas barras por dia. `}
+      {estimadoMs > 0 &&
+        `${formatDuration(estimadoMs)} do relógio vêm de registros antigos, com horário aproximado.`}
+    </p>
+  );
+}
+
 /**
  * Relatório do que foi feito: tempo por dia, tarefas concluídas e — o caso
  * que mais confunde — os blocos que começaram num dia e terminaram no outro.
  */
 export function RelatorioView() {
-  const { board, topics } = useApp();
+  const { board, topics, today: hoje } = useApp();
   const [dias, setDias] = useState(7);
 
-  const hoje = todayISO();
+  const agora = useMinuto(board.schedule.some(isRunning));
   const de = addDaysISO(hoje, -(dias - 1));
 
-  const relatorio = useMemo(() => montarRelatorio(board, de, hoje), [board, de, hoje]);
+  const relatorio = useMemo(() => montarRelatorio(board, de, hoje, agora), [board, de, hoje, agora]);
   const concluidas = useMemo(
     () => tarefasConcluidasNoPeriodo(board, de, hoje),
     [board, de, hoje]
@@ -65,7 +80,7 @@ export function RelatorioView() {
 
   // Relógio, igual ao cartão do topo: a barra do dia com dois cronômetros
   // juntos ficaria o dobro do tamanho pra um dia que não foi maior.
-  const maiorDoPeriodo = Math.max(1, ...relatorio.dias.map((d) => d.relogioMs));
+  const maiorDoPeriodo = Math.max(1, ...relatorio.dias.map(feitoNoDia));
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 p-4">
@@ -110,6 +125,8 @@ export function RelatorioView() {
         />
       </div>
 
+      <NotaDoTempo semHorarioMs={relatorio.totalSemHorarioMs} estimadoMs={relatorio.totalEstimadoMs} />
+
       {/* Só aparece quando houve mesmo cronômetro em paralelo — pra quem nunca
           usa dois de uma vez, explicar a diferença seria ruído. */}
       {relatorio.concorrencia.some((f) => f.nivel > 1) && (
@@ -131,13 +148,8 @@ export function RelatorioView() {
             ))}
           </ul>
           <p className="mt-2 text-[11px] leading-relaxed text-[var(--muted)]">
-            Somando tarefa por tarefa daria{" "}
-            <span className="tabular-nums">
-              {formatDuration(relatorio.totalTrabalhadoMs)}
-            </span>
-            , porque o mesmo minuto conta uma vez em cada tarefa ligada. O tempo de
-            relógio — <span className="tabular-nums">{formatDuration(relatorio.totalRelogioMs)}</span>{" "}
-            — é o que o período realmente ocupou.
+            Cada minuto entra uma vez só: estas faixas somadas dão o tempo de relógio,{" "}
+            <span className="tabular-nums">{formatDuration(relatorio.totalRelogioMs)}</span>.
           </p>
         </section>
       )}
@@ -180,11 +192,11 @@ export function RelatorioView() {
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--surface3)]">
                 <span
                   className="block h-full rounded-full bg-[var(--accent)]"
-                  style={{ width: `${(d.relogioMs / maiorDoPeriodo) * 100}%` }}
+                  style={{ width: `${(feitoNoDia(d) / maiorDoPeriodo) * 100}%` }}
                 />
               </span>
               <span className="w-16 shrink-0 text-right tabular-nums text-[var(--foreground)]">
-                {d.relogioMs > 0 ? formatDuration(d.relogioMs) : "—"}
+                {feitoNoDia(d) > 0 ? formatDuration(feitoNoDia(d)) : "—"}
               </span>
               <span
                 className="w-8 shrink-0 text-right tabular-nums text-[var(--success)]"
@@ -204,7 +216,7 @@ export function RelatorioView() {
         <p className="mt-2 text-[11px] text-[var(--muted)]">
           {relatorio.melhorDia &&
             `Melhor dia: ${diaLegivel(relatorio.melhorDia.date)} com ${formatDuration(
-              relatorio.melhorDia.relogioMs
+              feitoNoDia(relatorio.melhorDia)
             )}. `}
           {formatDuration(relatorio.totalIntervaloMs)} em intervalo no período.
         </p>

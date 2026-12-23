@@ -2,7 +2,10 @@
 
 import { useMemo } from "react";
 import { useApp } from "@/context/AppContext";
-import { montarRelatorio, tempoPorProjeto } from "@/lib/report";
+import { useMinuto } from "@/lib/agora";
+import { feitoNoDia, montarRelatorio } from "@/lib/report";
+import { isRunning } from "@/lib/schedule";
+import { tempoDosProjetos } from "@/lib/tempo";
 import { addDaysISO } from "@/lib/date-utils";
 import { ZxpMark } from "../ZxpMark";
 
@@ -14,9 +17,10 @@ import { ZxpMark } from "../ZxpMark";
  * número que importa em tamanho grande, porque numa imagem sem legenda
  * ninguém tem o contexto que quem está usando o app tem.
  *
- * Os números são TODOS medidos, nunca estimados. Uma semana postada com
- * "12h" que na verdade era um palpite seria a pior coisa que este app
- * poderia produzir.
+ * O número grande é o tempo de relógio: cada minuto uma vez, mesmo com duas
+ * tarefas juntas. O que veio sem cronômetro aparece à parte e com esse nome.
+ * Uma semana postada com "12h" que na verdade era um palpite seria a pior coisa
+ * que este app poderia produzir.
  */
 
 const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -102,17 +106,18 @@ export function CartaoDaSemana({
   // períodos maiores isso deixa de fazer sentido: viram dias do mês.
   const ehSemana = dias === 7;
 
+  const agora = useMinuto(board.schedule.some(isRunning));
   const relatorio = useMemo(
-    () => montarRelatorio(board, weekStart, weekEnd),
-    [board, weekStart, weekEnd]
+    () => montarRelatorio(board, weekStart, weekEnd, agora),
+    [board, weekStart, weekEnd, agora]
   );
   const anterior = useMemo(
-    () => montarRelatorio(board, inicioAnterior, addDaysISO(inicioAnterior, dias - 1)),
-    [board, inicioAnterior, dias]
+    () => montarRelatorio(board, inicioAnterior, addDaysISO(inicioAnterior, dias - 1), agora),
+    [board, inicioAnterior, dias, agora]
   );
-  const projetos = useMemo(
-    () => tempoPorProjeto(board, weekStart, weekEnd),
-    [board, weekStart, weekEnd]
+  const { projetos, compartilhadoMs } = useMemo(
+    () => tempoDosProjetos(board.schedule, weekStart, weekEnd, agora),
+    [board.schedule, weekStart, weekEnd, agora]
   );
   const nomeDoProjeto = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
 
@@ -120,14 +125,11 @@ export function CartaoDaSemana({
   // de vida, não 12. O número grande do cartão é o que vai numa foto pra fora
   // do app — inflar ele seria mentir de forma especialmente difícil de notar.
   const foco = horas(relatorio.totalRelogioMs);
-  const diasAtivos = relatorio.dias.filter((d) => d.elapsedMs > 0).length;
+  const diasAtivos = relatorio.dias.filter((d) => feitoNoDia(d) > 0).length;
   const rotuloDoDia = (i: number, iso: string) =>
     ehSemana ? DIAS[i] : String(new Date(iso + "T00:00:00").getDate());
-  // Relógio, não a soma das durações: com duas tarefas rodando juntas, a
-  // soma dobra o tempo do dia e infla a média sozinha. `totalRelogioMs` é a
-  // união dos intervalos — 3h de duas tarefas juntas contam como 3h, não 6h.
-  const mediaPorDia =
-    diasAtivos === 0 ? 0 : Math.round(relatorio.totalRelogioMs / diasAtivos);
+  const feito = relatorio.totalRelogioMs + relatorio.totalSemHorarioMs;
+  const mediaPorDia = diasAtivos === 0 ? 0 : Math.round(feito / diasAtivos);
 
   // Só compara quando há com o que comparar: "+100%" partindo de zero não
   // diz nada sobre a semana, só que a anterior estava vazia.
@@ -140,9 +142,9 @@ export function CartaoDaSemana({
         )
       : null;
 
-  const maiorDia = Math.max(1, ...relatorio.dias.map((d) => d.elapsedMs));
-  const maiorProjeto = Math.max(1, ...projetos.map((p) => p.elapsedMs));
-  const vazia = relatorio.totalRelogioMs === 0 && relatorio.tarefasConcluidas === 0;
+  const maiorDia = Math.max(1, ...relatorio.dias.map(feitoNoDia));
+  const maiorProjeto = Math.max(1, ...projetos.map(feitoNoDia));
+  const vazia = feito === 0 && relatorio.tarefasConcluidas === 0;
 
   return (
     <div
@@ -218,8 +220,15 @@ export function CartaoDaSemana({
             ? `${variacao >= 0 ? "acima" : "abaixo"} do período anterior (${curto(
                 anterior.totalRelogioMs
               )})`
-            : "tempo medido pelo cronômetro, não estimado"}
+            : relatorio.totalEstimadoMs > 0
+              ? "inclui registros antigos, com horário aproximado"
+              : "tempo medido pelo cronômetro"}
         </p>
+        {relatorio.totalSemHorarioMs > 0 && (
+          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+            + {curto(relatorio.totalSemHorarioMs)} registrados sem cronômetro
+          </p>
+        )}
       </div>
 
       <div className="mt-6 flex gap-3 border-y border-[var(--border)] py-4">
@@ -243,18 +252,18 @@ export function CartaoDaSemana({
             e o gráfico inteiro saía invisível. */}
         <div className={`flex h-24 items-end sm:h-28 ${ehSemana ? "gap-1.5" : "gap-[2px]"}`}>
           {relatorio.dias.map((d) => {
-            const altura = Math.max(3, Math.round((d.elapsedMs / maiorDia) * 100));
-            const melhor = d.elapsedMs === maiorDia && d.elapsedMs > 0;
+            const altura = Math.max(3, Math.round((feitoNoDia(d) / maiorDia) * 100));
+            const melhor = feitoNoDia(d) === maiorDia && feitoNoDia(d) > 0;
             return (
               <span
                 key={d.date}
-                title={`${rotuloDoDia(relatorio.dias.indexOf(d), d.date)}: ${curto(d.elapsedMs)}`}
+                title={`${rotuloDoDia(relatorio.dias.indexOf(d), d.date)}: ${curto(feitoNoDia(d))}`}
                 className="min-w-0 flex-1 rounded-t-[4px]"
                 style={{
                   height: `${altura}%`,
                   background: melhor
                     ? "linear-gradient(180deg, var(--focus) 0%, var(--accent) 100%)"
-                    : d.elapsedMs > 0
+                    : feitoNoDia(d) > 0
                       ? "linear-gradient(180deg, rgba(61, 139, 255, 0.6) 0%, rgba(61, 139, 255, 0.32) 100%)"
                       : "var(--surface3)",
                 }}
@@ -273,7 +282,7 @@ export function CartaoDaSemana({
                 className="min-w-0 flex-1 overflow-hidden text-center text-[9px] font-semibold uppercase tracking-wider"
                 style={{
                   color:
-                    d.elapsedMs === maiorDia && d.elapsedMs > 0
+                    feitoNoDia(d) === maiorDia && feitoNoDia(d) > 0
                       ? "var(--accent)"
                       : "var(--muted)",
                 }}
@@ -294,7 +303,7 @@ export function CartaoDaSemana({
             </span>{" "}
             com{" "}
             <span className="tabular-nums text-[var(--accent)]">
-              {curto(relatorio.melhorDia.elapsedMs)}
+              {curto(feitoNoDia(relatorio.melhorDia))}
             </span>
           </p>
         )}
@@ -323,18 +332,24 @@ export function CartaoDaSemana({
                     <span
                       className="block h-full rounded-full"
                       style={{
-                        width: `${Math.max(4, (p.elapsedMs / maiorProjeto) * 100)}%`,
+                        width: `${Math.max(4, (feitoNoDia(p) / maiorProjeto) * 100)}%`,
                         backgroundColor: topico?.color ?? "var(--muted)",
                       }}
                     />
                   </span>
                   <span className="w-12 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--foreground)]">
-                    {curto(p.elapsedMs)}
+                    {curto(feitoNoDia(p))}
                   </span>
                 </li>
               );
             })}
           </ul>
+          {compartilhadoMs > 0 && (
+            <p className="mt-2 text-[11px] text-[var(--muted)]">
+              {curto(compartilhadoMs)} com mais de um projeto ao mesmo tempo: aparecem em cada um deles e uma vez só no
+              total.
+            </p>
+          )}
         </div>
       )}
 
