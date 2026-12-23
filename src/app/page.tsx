@@ -8,6 +8,7 @@ import { Sidebar, ViewKey } from "@/components/Sidebar";
 import { MindMap } from "@/components/MindMap";
 import { TopBar } from "@/components/TopBar";
 import { TodayView } from "@/components/today/TodayView";
+import { ResumoDosProjetos } from "@/components/schedule/ResumoDosProjetos";
 import { ScheduleView } from "@/components/schedule/ScheduleView";
 import { GoalsView } from "@/components/goals/GoalsView";
 import { WeeklyReview } from "@/components/review/WeeklyReview";
@@ -281,7 +282,17 @@ function HomeInner() {
         />
         {storageError && <AvisoDeArmazenamento tipo={storageError} />}
         <PuxarParaRecarregar className="min-h-0 flex-1 overflow-y-auto">
-          {view === "schedule" && <ScheduleView />}
+          {view === "schedule" && (
+            <>
+              <ScheduleView />
+              <ResumoDosProjetos
+                onAbrir={(id) => {
+                  setSelectedTopicId(id);
+                  setView("project");
+                }}
+              />
+            </>
+          )}
           {view === "goals" && (
             <GoalsView
               onOpenTopic={(id) => {
