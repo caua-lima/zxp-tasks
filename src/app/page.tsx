@@ -108,6 +108,14 @@ function HomeInner() {
   const [quickTask, setQuickTask] = useState<Task | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
 
+  /** Cartão que o quadro do projeto deve mostrar ao abrir. */
+  const [tarefaNoQuadro, setTarefaNoQuadro] = useState<string | undefined>();
+  const abrirProjeto = useCallback((id: string, tarefa?: string) => {
+    setSelectedTopicId(id);
+    setTarefaNoQuadro(tarefa);
+    setView("project");
+  }, []);
+
   const selectedTopic = topics.find((t) => t.id === selectedTopicId);
 
   const title = view === "project" ? (selectedTopic?.name ?? "Projeto") : nomeDaTela(view);
@@ -189,13 +197,10 @@ function HomeInner() {
           id: `topic-${t.id}`,
           label: `Abrir projeto: ${t.name}`,
           hint: "Projeto",
-          run: () => {
-            setSelectedTopicId(t.id);
-            setView("project");
-          },
+          run: () => abrirProjeto(t.id),
         })),
     ],
-    [openNewTask, router, topics, user]
+    [abrirProjeto, openNewTask, router, topics, user]
   );
 
   if (!ready) return null;
@@ -213,9 +218,9 @@ function HomeInner() {
       <Sidebar
         selectedTopicId={selectedTopicId}
         onSelectTopic={(id) => {
-          setSelectedTopicId(id);
-          // Clicar num tópico abre o projeto; "todos" volta pra lista deles.
-          setView(id ? "project" : "goals");
+          if (id) return abrirProjeto(id);
+          setSelectedTopicId(null);
+          setView("goals");
         }}
         view={view}
         onChangeView={setView}
@@ -235,30 +240,20 @@ function HomeInner() {
           onOpenPalette={() => setPaletteOpen(true)}
         />
         {storageError && <AvisoDeArmazenamento tipo={storageError} />}
-        <PuxarParaRecarregar className="min-h-0 flex-1 overflow-y-auto">
+        {/* A chave recomeça a tela: rolagem no topo, e nada digitado num projeto
+            vaza pro outro. */}
+        <PuxarParaRecarregar
+          key={view === "project" ? `project-${selectedTopicId}` : view}
+          className="min-h-0 flex-1 overflow-y-auto"
+        >
           {view === "schedule" && (
             <>
-              <ScheduleView
-                onVerNoQuadro={(topicId) => {
-                  setSelectedTopicId(topicId);
-                  setView("project");
-                }}
-              />
-              <ResumoDosProjetos
-                onAbrir={(id) => {
-                  setSelectedTopicId(id);
-                  setView("project");
-                }}
-              />
+              <ScheduleView onVerNoQuadro={abrirProjeto} />
+              <ResumoDosProjetos onAbrir={(id) => abrirProjeto(id)} />
             </>
           )}
           {view === "goals" && (
-            <GoalsView
-              onOpenTopic={(id) => {
-                setSelectedTopicId(id);
-                setView("project");
-              }}
-            />
+            <GoalsView onOpenTopic={(id) => abrirProjeto(id)} />
           )}
           {view === "today" && (
             <TodayView
@@ -281,7 +276,7 @@ function HomeInner() {
           {view === "acessos" && <AcessosView />}
           {view === "project" &&
             (selectedTopicId ? (
-              <ProjectView topicId={selectedTopicId} />
+              <ProjectView topicId={selectedTopicId} mostrarTarefa={tarefaNoQuadro} />
             ) : (
               <div className="p-6 text-center text-sm text-[var(--muted)]">
                 Escolha um projeto no menu.
