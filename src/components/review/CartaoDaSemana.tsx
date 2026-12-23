@@ -7,6 +7,7 @@ import { feitoNoDia, montarRelatorio } from "@/lib/report";
 import { isRunning } from "@/lib/schedule";
 import { tempoDosProjetos } from "@/lib/tempo";
 import { addDaysISO } from "@/lib/date-utils";
+import { Serra } from "../altitude/Serra";
 import { ZxpMark } from "../ZxpMark";
 
 /**
@@ -75,18 +76,14 @@ function Metrica({
   cor?: string;
 }) {
   return (
-    <div className="min-w-0 flex-1 border-l border-[var(--border)] pl-3 first:border-l-0 first:pl-0">
+    <div className="min-w-0">
       <p
-        className="font-[family-name:var(--font-display)] text-[22px] font-bold leading-none tabular-nums sm:text-2xl"
+        className="font-[family-name:var(--font-display)] text-2xl font-semibold leading-none tabular-nums"
         style={{ color: cor ?? "var(--foreground)" }}
       >
         {valor}
       </p>
-      {/* Sem quebra: um rótulo em duas linhas empurra o vizinho e a régua
-          de métricas perde o alinhamento — logo no pedaço que vira foto. */}
-      <p className="mt-1.5 truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
-        {rotulo}
-      </p>
+      <p className="mt-1.5 text-xs text-[var(--muted)]">{rotulo}</p>
     </div>
   );
 }
@@ -147,62 +144,44 @@ export function CartaoDaSemana({
   const vazia = feito === 0 && relatorio.tarefasConcluidas === 0;
 
   return (
-    <div
-      className="relative overflow-hidden rounded-2xl border border-[var(--border)] p-5 sm:p-7"
-      style={{
-        // Fundo próprio, mais fundo que o da tela: numa foto o cartão precisa
-        // se destacar do app em volta pra o recorte ficar óbvio.
-        background:
-          "radial-gradient(120% 90% at 0% 0%, var(--accent-dim) 0%, transparent 55%), linear-gradient(160deg, var(--surface) 0%, var(--background) 100%)",
-      }}
+    <article
+      aria-label={`Cartão de ${intervaloLegivel(weekStart, weekEnd)}`}
+      // Contorno mais claro que o do app: numa foto o recorte precisa ser óbvio.
+      className="overflow-hidden rounded-3xl border border-[var(--borda-forte)] bg-[var(--surface)]"
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[3px]"
-        style={{
-          background: "linear-gradient(90deg, var(--accent) 0%, transparent 70%)",
-        }}
-      />
+      {/* A serra tem a própria faixa: nada é escrito por cima dela. */}
+      <div aria-hidden="true" className="relative h-24 border-b border-[var(--border)] sm:h-28">
+        <Serra versao="compacta" />
+      </div>
 
+      <div className="p-5 sm:p-6">
       <header className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <ZxpMark size={30} />
+        <div className="flex items-center gap-3">
+          <ZxpMark size={32} />
           <div>
-            <p className="font-[family-name:var(--font-display)] text-sm font-bold leading-none tracking-wide text-[var(--foreground)]">
-              ZXP TASKS
-            </p>
-            <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-              Relatório semanal
-            </p>
+            <p className="font-[family-name:var(--font-display)] text-[15px] font-semibold leading-tight text-[var(--foreground)]">ZXP Tasks</p>
+            <p className="text-xs text-[var(--muted)]">{ehSemana ? `Semana ${numeroDaSemana(weekStart)}` : `${dias} dias`}</p>
           </div>
         </div>
-        <div className="text-right">
-          <p className="font-[family-name:var(--font-display)] text-sm font-bold leading-none tabular-nums text-[var(--accent)]">
-            {intervaloLegivel(weekStart, weekEnd)}
-          </p>
-          <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-            {ehSemana ? `Semana ${numeroDaSemana(weekStart)}` : `${dias} dias`}
-          </p>
-        </div>
+        <p className="font-[family-name:var(--font-display)] text-[15px] font-semibold leading-tight tabular-nums text-[var(--gelo)]">
+          {intervaloLegivel(weekStart, weekEnd)}
+        </p>
       </header>
 
       <div className="mt-6 sm:mt-8">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">
-          Tempo em foco
-        </p>
+        <p className="text-sm text-[var(--muted)]">Tempo em foco</p>
         <div className="mt-1.5 flex items-baseline gap-2">
           <span
-            className="font-[family-name:var(--font-display)] text-[52px] font-bold leading-none tracking-tight tabular-nums text-[var(--accent)] sm:text-[64px]"
-            style={{ textShadow: "0 0 40px color-mix(in srgb, var(--marca) 30%, transparent)" }}
+            className="font-[family-name:var(--font-display)] text-[52px] font-semibold leading-none tracking-tight tabular-nums text-[var(--foreground)] sm:text-[60px]"
           >
             {foco.valor}
           </span>
-          <span className="font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--accent)] opacity-70">
+          <span className="font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--muted)]">
             {foco.unidade}
           </span>
           {variacao !== null && (
             <span
-              className="ml-1 rounded-full px-2 py-1 text-[11px] font-bold tabular-nums"
+              className="ml-1 rounded-lg px-2 py-1 text-xs font-semibold tabular-nums"
               style={{
                 color: variacao >= 0 ? "var(--success)" : "var(--muted)",
                 backgroundColor:
@@ -211,11 +190,12 @@ export function CartaoDaSemana({
                     : "var(--surface3)",
               }}
             >
-              {variacao >= 0 ? "▲" : "▼"} {Math.abs(variacao)}%
+              {variacao >= 0 ? "+" : "−"}
+              {Math.abs(variacao)}%
             </span>
           )}
         </div>
-        <p className="mt-1.5 text-[11px] text-[var(--muted)]">
+        <p className="mt-2 text-sm text-[var(--muted)]">
           {variacao !== null
             ? `${variacao >= 0 ? "acima" : "abaixo"} do período anterior (${curto(
                 anterior.totalRelogioMs
@@ -225,13 +205,13 @@ export function CartaoDaSemana({
               : "tempo medido pelo cronômetro"}
         </p>
         {relatorio.totalSemHorarioMs > 0 && (
-          <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+          <p className="mt-0.5 text-sm text-[var(--muted)]">
             + {curto(relatorio.totalSemHorarioMs)} registrados sem cronômetro
           </p>
         )}
       </div>
 
-      <div className="mt-6 flex gap-3 border-y border-[var(--border)] py-4">
+      <div className="mt-6 grid grid-cols-4 gap-3 border-y border-[var(--border)] py-4">
         <Metrica
           valor={String(relatorio.tarefasConcluidas)}
           rotulo="Tarefas"
@@ -241,8 +221,8 @@ export function CartaoDaSemana({
           valor={`${relatorio.blocosFeitos}/${relatorio.blocosTotal}`}
           rotulo="Blocos"
         />
-        <Metrica valor={`${diasAtivos}/${dias}`} rotulo="Dias" cor="var(--accent)" />
-        <Metrica valor={curto(mediaPorDia)} rotulo="Média/dia" />
+        <Metrica valor={`${diasAtivos}/${dias}`} rotulo="Dias" />
+        <Metrica valor={curto(mediaPorDia)} rotulo="Por dia ativo" />
       </div>
 
       {!vazia && (
@@ -262,9 +242,9 @@ export function CartaoDaSemana({
                 style={{
                   height: `${altura}%`,
                   background: melhor
-                    ? "linear-gradient(180deg, var(--focus) 0%, var(--accent) 100%)"
+                    ? "var(--gelo)"
                     : feitoNoDia(d) > 0
-                      ? "linear-gradient(180deg, color-mix(in srgb, var(--accent) 60%, transparent) 0%, color-mix(in srgb, var(--accent) 32%, transparent) 100%)"
+                      ? "color-mix(in srgb, var(--accent) 62%, var(--surface))"
                       : "var(--surface3)",
                 }}
               />
@@ -279,11 +259,11 @@ export function CartaoDaSemana({
             return (
               <span
                 key={d.date}
-                className="min-w-0 flex-1 overflow-hidden text-center text-[9px] font-semibold uppercase tracking-wider"
+                className="min-w-0 flex-1 overflow-hidden text-center text-xs tabular-nums"
                 style={{
                   color:
                     feitoNoDia(d) === maiorDia && feitoNoDia(d) > 0
-                      ? "var(--accent)"
+                      ? "var(--gelo)"
                       : "var(--muted)",
                 }}
               >
@@ -293,7 +273,7 @@ export function CartaoDaSemana({
           })}
         </div>
         {relatorio.melhorDia && (
-          <p className="mt-2.5 text-[11px] text-[var(--muted)]">
+          <p className="mt-2.5 text-sm text-[var(--muted)]">
             Melhor dia:{" "}
             <span className="font-semibold text-[var(--foreground)]">
               {rotuloDoDia(
@@ -302,7 +282,7 @@ export function CartaoDaSemana({
               )}
             </span>{" "}
             com{" "}
-            <span className="tabular-nums text-[var(--accent)]">
+            <span className="tabular-nums text-[var(--foreground)]">
               {curto(feitoNoDia(relatorio.melhorDia))}
             </span>
           </p>
@@ -312,9 +292,7 @@ export function CartaoDaSemana({
 
       {projetos.length > 0 && (
         <div className="mt-6">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">
-            Onde o tempo foi
-          </p>
+          <p className="text-sm text-[var(--muted)]">Onde o tempo foi</p>
           <ul className="mt-2.5 space-y-2">
             {projetos.slice(0, 4).map((p) => {
               const topico = p.topicId ? nomeDoProjeto.get(p.topicId) : undefined;
@@ -325,7 +303,7 @@ export function CartaoDaSemana({
                     className="h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: topico?.color ?? "var(--muted)" }}
                   />
-                  <span className="w-28 shrink-0 truncate text-xs font-medium text-[var(--foreground)] sm:w-40">
+                  <span className="w-28 shrink-0 truncate text-sm text-[var(--foreground)] sm:w-40">
                     {topico?.name ?? "Sem projeto"}
                   </span>
                   <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--surface3)]">
@@ -337,7 +315,7 @@ export function CartaoDaSemana({
                       }}
                     />
                   </span>
-                  <span className="w-12 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--foreground)]">
+                  <span className="w-14 shrink-0 text-right text-sm font-medium tabular-nums text-[var(--foreground)]">
                     {curto(feitoNoDia(p))}
                   </span>
                 </li>
@@ -345,7 +323,7 @@ export function CartaoDaSemana({
             })}
           </ul>
           {compartilhadoMs > 0 && (
-            <p className="mt-2 text-[11px] text-[var(--muted)]">
+            <p className="mt-2 text-sm text-[var(--muted)]">
               {curto(compartilhadoMs)} com mais de um projeto ao mesmo tempo: aparecem em cada um deles e uma vez só no
               total.
             </p>
@@ -354,15 +332,13 @@ export function CartaoDaSemana({
       )}
 
       {vazia && (
-        <p className="mt-8 rounded-lg border border-dashed border-[var(--border)] px-3 py-6 text-center text-xs leading-relaxed text-[var(--muted)]">
-          Nenhum tempo registrado nesta semana ainda. Rode um bloco no Cronograma e
-          este cartão se preenche sozinho.
+        <p className="mt-6 text-center text-[15px] text-[var(--muted)]">
+          Nenhum tempo registrado neste período. Rode um bloco no Cronograma e este cartão se preenche sozinho.
         </p>
       )}
 
-      <p className="mt-6 border-t border-[var(--border)] pt-3 text-center text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-        ZXP Solutions
-      </p>
-    </div>
+      <p className="mt-6 text-center text-xs text-[var(--muted)]">ZXP Solutions</p>
+      </div>
+    </article>
   );
 }
