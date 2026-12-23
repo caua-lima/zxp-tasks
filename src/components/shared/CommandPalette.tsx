@@ -81,7 +81,7 @@ export function CommandPalette({ commands, onOpenTask, onClose }: CommandPalette
         tabIndex={-1}
         className="w-full max-w-lg overflow-hidden rounded-[20px] border border-[var(--border)] bg-[var(--sidebar)] shadow-2xl outline-none"
       >
-        <div className="flex items-center gap-2 border-b border-[var(--border)] pl-4 pr-2">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] pl-4 pr-2 focus-within:border-[var(--focus)]">
           <Icone nome="busca" className="text-[var(--muted)]" />
           <input
             autoFocus
@@ -95,9 +95,9 @@ export function CommandPalette({ commands, onOpenTask, onClose }: CommandPalette
             aria-expanded
             aria-controls="comandos"
             aria-activedescendant={results.length > 0 ? `comando-${index}` : undefined}
-            placeholder="Buscar tarefa ou executar comando"
+            placeholder="Buscar tarefa ou comando"
             aria-label="Buscar tarefa ou executar comando"
-            className="min-h-[56px] min-w-0 flex-1 bg-transparent text-base text-[var(--foreground)] outline-none placeholder:text-[var(--muted)]"
+            className="min-h-[56px] min-w-0 flex-1 bg-transparent text-base text-[var(--foreground)] placeholder:text-[var(--muted)] focus-visible:outline-none!"
           />
           <button onClick={onClose} aria-label="Fechar busca" className="botao botao-icone bg-transparent">
             <Icone nome="fechar" />
