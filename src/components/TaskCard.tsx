@@ -5,7 +5,9 @@ import { PRIORITY_COLOR, PRIORITY_ICON, PRIORITY_TINT, formatEstimate } from "@/
 import { checklistProgress, isTaskOverdue } from "@/lib/task-utils";
 import { formatDateShort } from "@/lib/date-utils";
 import { formatBRL } from "@/lib/money";
-import { linkHost, priorityLabel, topicKind } from "@/lib/wishlist";
+import { linkHost, priorityLabel, statusLabel, topicKind } from "@/lib/wishlist";
+import { ExecucaoNoCartao, verboDeInicio } from "@/lib/task-execution";
+import { TempoDaTarefa } from "./shared/TempoDaTarefa";
 
 interface TaskCardProps {
   task: Task;
@@ -14,9 +16,19 @@ interface TaskCardProps {
   onClick: () => void;
   onDragStart: (e: React.DragEvent) => void;
   onMove?: (direction: -1 | 1) => void;
-  /** Ausente quando não faz sentido cronometrar (item já feito, desejo). */
-  onStart?: () => void;
+  /** Estado do cronômetro desta tarefa. Ausente = nunca foi cronometrada. */
+  execucao?: ExecucaoNoCartao;
+  onStart: () => void;
+  onPause: (blocoId: string) => void;
+  onFinish: () => void;
+  /** Volta pra A fazer sem ligar o relógio. */
+  onRequeue: () => void;
 }
+
+const botao =
+  "min-h-[36px] rounded border px-2 py-1 text-[11px] font-medium text-[var(--muted)] border-[var(--border)] hover:bg-[var(--surface3)] hover:text-[var(--foreground)]";
+const botaoPrincipal =
+  "min-h-[36px] rounded border border-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]";
 
 export function TaskCard({
   task,
@@ -25,14 +37,26 @@ export function TaskCard({
   onClick,
   onDragStart,
   onMove,
+  execucao,
   onStart,
+  onPause,
+  onFinish,
+  onRequeue,
 }: TaskCardProps) {
   const overdue = isTaskOverdue(task);
   const { done, total } = checklistProgress(task);
   const kind = topicKind(topic);
+  // Compra não é sessão de trabalho: nada de cronômetro nela.
+  const cronometravel = kind !== "wishlist";
+  const correndo = execucao?.estado === "correndo";
+  const acao = (fazer: () => void) => (e: React.MouseEvent) => {
+    e.stopPropagation();
+    fazer();
+  };
 
   return (
     <div
+      data-tarefa={task.id}
       draggable
       onDragStart={onDragStart}
       onClick={onClick}
@@ -51,8 +75,10 @@ export function TaskCard({
       tabIndex={0}
       aria-label={`${task.title}. ${priorityLabel(task.priority, kind)}${
         task.priceCents !== undefined ? `. ${formatBRL(task.priceCents)}` : ""
-      }${overdue ? ". Atrasada" : ""}`}
-      className="group relative min-h-[44px] cursor-pointer overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-3 pl-4 shadow-sm transition hover:border-[var(--accent)] focus:outline-none focus-visible:border-[var(--focus)] active:cursor-grabbing"
+      }${overdue ? ". Atrasada" : ""}${correndo ? ". Cronômetro ligado" : ""}`}
+      className={`group relative min-h-[44px] cursor-pointer overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--surface2)] p-3 pl-4 shadow-sm transition hover:border-[var(--accent)] focus:outline-none focus-visible:border-[var(--focus)] active:cursor-grabbing ${
+        correndo ? "border-[var(--accent)]" : ""
+      }`}
     >
       <span
         aria-hidden="true"
@@ -151,48 +177,48 @@ export function TaskCard({
         )}
       </div>
 
-      {(onMove || onStart) && (
-        // Sempre visível no celular: passar o mouse não existe lá, e com
-        // `opacity-0` estes botões eram inalcançáveis por toque.
-        <div className="mt-2 flex gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-          {onStart && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onStart();
-              }}
-              title="Põe no cronograma de hoje e liga o cronômetro"
-              className="rounded border border-[var(--accent)] px-2 py-1 text-[11px] font-semibold text-[var(--accent)] hover:bg-[var(--accent)] hover:text-[var(--accent-ink)]"
-            >
-              ▶ Iniciar
-            </button>
-          )}
-          {onMove && (
-            <>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onMove(-1);
-            }}
-            aria-label="Mover para a coluna anterior"
-            className="rounded border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:bg-[var(--surface3)]"
-          >
-            ←
-          </button>
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onMove(1);
-            }}
-            aria-label="Mover para a próxima coluna"
-            className="rounded border border-[var(--border)] px-2 py-1 text-[11px] text-[var(--muted)] hover:bg-[var(--surface3)]"
-          >
-            →
-          </button>
-            </>
-          )}
-        </div>
+      {cronometravel && execucao && (
+        <TempoDaTarefa execucao={execucao} feita={task.status === "done"} className="mt-2" />
       )}
+
+      <div className="mt-2 flex flex-wrap gap-1">
+        {cronometravel &&
+          (correndo ? (
+            <>
+              <button onClick={acao(() => onPause(execucao!.bloco!.id))} className={botaoPrincipal}>
+                Pausar
+              </button>
+              <button onClick={acao(onFinish)} className={botao}>
+                Concluir
+              </button>
+            </>
+          ) : (
+            <button onClick={acao(onStart)} className={botaoPrincipal}>
+              {verboDeInicio(task, execucao)}
+            </button>
+          ))}
+        {task.status === "done" && (
+          <button onClick={acao(onRequeue)} className={botao}>
+            Voltar para {statusLabel("todo", kind)}
+          </button>
+        )}
+        {onMove && (
+          // Setas sempre visíveis no celular: passar o mouse não existe lá, e
+          // com `opacity-0` elas eram inalcançáveis por toque.
+          <span className="ml-auto flex gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+            {task.status !== "todo" && (
+              <button onClick={acao(() => onMove(-1))} aria-label="Mover para a coluna anterior" className={botao}>
+                ←
+              </button>
+            )}
+            {task.status !== "done" && (
+              <button onClick={acao(() => onMove(1))} aria-label="Mover para a próxima coluna" className={botao}>
+                →
+              </button>
+            )}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

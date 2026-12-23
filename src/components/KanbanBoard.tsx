@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/context/AppContext";
+import { useExecucao } from "@/context/ExecucaoContext";
+import { execucoesPorTarefa } from "@/lib/task-execution";
 import { Task, TaskStatus } from "@/lib/types";
 import { filterTasks, SortKey, TaskFilters, sortTasks } from "@/lib/task-filters";
 import { statusLabel, topicKind } from "@/lib/wishlist";
 import { TaskCard } from "./TaskCard";
 import { TaskModal } from "./TaskModal";
-import { useToast } from "./shared/Toast";
 
 const COLUMN_ORDER: TaskStatus[] = ["todo", "doing", "done"];
 
@@ -18,8 +19,19 @@ interface KanbanBoardProps {
 }
 
 export function KanbanBoard({ topicId, filters, sortKey }: KanbanBoardProps) {
-  const { topics, tasks, setTaskStatus, startTaskNow } = useApp();
-  const { showToast } = useToast();
+  const { topics, tasks, schedule } = useApp();
+  const { iniciar, pausar, concluir, mudarColuna } = useExecucao();
+  const execucoes = useMemo(() => execucoesPorTarefa(schedule), [schedule]);
+  const quadroRef = useRef<HTMLDivElement>(null);
+  // Cartão que acabou de mudar de coluna: a tela vai até ele, em vez de deixar
+  // a pessoa procurando onde foi parar.
+  const [revelar, setRevelar] = useState<string | null>(null);
+  useEffect(() => {
+    if (!revelar) return;
+    const cartao = quadroRef.current?.querySelector<HTMLElement>(`[data-tarefa="${CSS.escape(revelar)}"]`);
+    cartao?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    cartao?.focus({ preventScroll: true });
+  }, [revelar]);
   const [modalTask, setModalTask] = useState<Task | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [newTaskStatus, setNewTaskStatus] = useState<TaskStatus>("todo");
@@ -45,15 +57,14 @@ export function KanbanBoard({ topicId, filters, sortKey }: KanbanBoardProps) {
     label: statusLabel(status, boardKind),
   }));
 
+  function mostrar(id: string, status: TaskStatus) {
+    setMobileTab(status);
+    setRevelar(null);
+    requestAnimationFrame(() => setRevelar(id));
+  }
+
   function moveTo(task: Task, status: TaskStatus) {
-    const previous = task.status;
-    setTaskStatus(task.id, status);
-    if (status === "done") {
-      const isWish = topicKind(topicMap[task.topicId]) === "wishlist";
-      showToast(isWish ? "Comprado!" : "Tarefa concluída.", () =>
-        setTaskStatus(task.id, previous)
-      );
-    }
+    mudarColuna(task.id, status, () => mostrar(task.id, status));
   }
 
   function handleDrop(e: React.DragEvent, status: TaskStatus) {
@@ -79,7 +90,7 @@ export function KanbanBoard({ topicId, filters, sortKey }: KanbanBoardProps) {
   }
 
   return (
-    <div className="flex h-full flex-col">
+    <div ref={quadroRef} className="flex h-full flex-col">
       {/* Mobile: abas por status em vez de três colunas espremidas. */}
       <div className="flex gap-1 border-b border-[var(--border)] p-2 sm:hidden">
         {COLUMNS.map((col) => {
@@ -151,19 +162,11 @@ export function KanbanBoard({ topicId, filters, sortKey }: KanbanBoardProps) {
                     }}
                     onDragStart={(e) => e.dataTransfer.setData("text/task-id", task.id)}
                     onMove={(dir) => moveByOffset(task, dir)}
-                    onStart={
-                      // Cronometrar só faz sentido pro que ainda está em
-                      // aberto e é trabalho — "comprar uma calça" não é
-                      // uma sessão de trabalho.
-                      task.status !== "done" &&
-                      topicKind(topicMap[task.topicId]) !== "wishlist"
-                        ? () => {
-                            if (startTaskNow(task.id)) {
-                              showToast(`"${task.title}" está rodando no Cronograma.`);
-                            }
-                          }
-                        : undefined
-                    }
+                    execucao={execucoes.get(task.id)}
+                    onStart={() => iniciar({ taskId: task.id }, () => mostrar(task.id, "doing"))}
+                    onPause={pausar}
+                    onFinish={() => concluir({ taskId: task.id })}
+                    onRequeue={() => moveTo(task, "todo")}
                   />
                 ))}
               </div>

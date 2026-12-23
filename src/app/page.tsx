@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppProvider, useApp } from "@/context/AppContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { ExecucaoProvider, useExecucao } from "@/context/ExecucaoContext";
 import { Sidebar, ViewKey } from "@/components/Sidebar";
 import { MindMap } from "@/components/MindMap";
 import { TopBar } from "@/components/TopBar";
@@ -22,7 +23,7 @@ import { DataPanel } from "@/components/shared/DataPanel";
 import { AccountPanel } from "@/components/shared/AccountPanel";
 import { CommandPalette, Command } from "@/components/shared/CommandPalette";
 import { ShortcutsHelp } from "@/components/shared/ShortcutsHelp";
-import { ToastProvider, useToast } from "@/components/shared/Toast";
+import { ToastProvider } from "@/components/shared/Toast";
 import { PuxarParaRecarregar } from "@/components/shared/PuxarParaRecarregar";
 import { PortaDeEntrada } from "@/components/shared/PortaDeEntrada";
 import { SortKey, TaskFilters } from "@/lib/task-filters";
@@ -80,8 +81,8 @@ function destinoDaUrl(): { tela: ViewKey; projeto: string | null } {
 
 function HomeInner() {
   const router = useRouter();
-  const { topics, tasks, ready, setTaskStatus, getLastOpenedTaskId, storageError } = useApp();
-  const { showToast } = useToast();
+  const { topics, tasks, ready, getLastOpenedTaskId, storageError } = useApp();
+  const { concluir } = useExecucao();
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(() => destinoDaUrl().projeto);
   const [view, setView] = useState<ViewKey>(() => destinoDaUrl().tela);
 
@@ -179,15 +180,13 @@ function HomeInner() {
         if (key === "e") {
           openTask(task);
         } else if (task.status !== "done") {
-          const previous = task.status;
-          setTaskStatus(task.id, "done");
-          showToast("Tarefa concluída.", () => setTaskStatus(task.id, previous));
+          concluir({ taskId: task.id });
         }
       }
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [openNewTask, openTask, getLastOpenedTaskId, tasks, setTaskStatus, showToast]);
+  }, [openNewTask, openTask, getLastOpenedTaskId, tasks, concluir]);
 
   const commands: Command[] = useMemo(
     () => [
@@ -363,7 +362,9 @@ export default function Home() {
               sendo carregado, e é ele que se une ao da nuvem no primeiro
               login em vez de ficar órfão neste navegador. */}
           <PortaDeEntrada>
-            <HomeInner />
+            <ExecucaoProvider>
+              <HomeInner />
+            </ExecucaoProvider>
           </PortaDeEntrada>
         </ToastProvider>
       </AppProvider>

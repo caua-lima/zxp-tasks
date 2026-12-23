@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { v4 as uuid } from "uuid";
 import { useApp } from "@/context/AppContext";
+import { useExecucao } from "@/context/ExecucaoContext";
 import {
   ChecklistItem,
   Task,
@@ -40,13 +41,13 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
     metas,
     addTask,
     updateTask,
-    setTaskStatus,
     trashTask,
     archiveTask,
     duplicateTask,
     skipRecurrence,
     rememberOpenedTask,
   } = useApp();
+  const { mudarColuna } = useExecucao();
   const { showToast } = useToast();
 
   // Registra aqui (e não em cada tela) pra que os atalhos E/D funcionem
@@ -220,7 +221,7 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
     };
     if (task) {
       updateTask(task.id, patch);
-      if (status !== task.status) setTaskStatus(task.id, status);
+      if (status !== task.status) mudarColuna(task.id, status);
     } else {
       const created = addTask({ ...patch, status, dueDate: dueDate || null });
       updateTask(created.id, { checklist, recurrence: recurrence ?? undefined });

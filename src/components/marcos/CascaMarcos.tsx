@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AppProvider } from "@/context/AppContext";
+import { ExecucaoProvider } from "@/context/ExecucaoContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { Sidebar } from "@/components/Sidebar";
 import { AccountPanel } from "@/components/shared/AccountPanel";
@@ -27,7 +28,10 @@ export function CascaMarcos({ conta, children }: { conta: string; children: Reac
       <AppProvider>
         <ToastProvider>
           <PortaDeEntrada>
-            <Moldura conta={conta}>{children}</Moldura>
+            {/* Mantém os alarmes do cronômetro de pé também nas telas de marcos. */}
+            <ExecucaoProvider>
+              <Moldura conta={conta}>{children}</Moldura>
+            </ExecucaoProvider>
           </PortaDeEntrada>
         </ToastProvider>
       </AppProvider>

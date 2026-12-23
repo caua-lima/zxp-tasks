@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
+import { useExecucao } from "@/context/ExecucaoContext";
 import { Task, TaskPriority } from "@/lib/types";
 import { PRIORITY_LABEL } from "@/lib/priority";
 import { todayISO, addDaysISO, localDayOf } from "@/lib/date-utils";
@@ -69,12 +70,12 @@ export function TodayView({
     tasks,
     topics,
     schedule,
-    setTaskStatus,
     updateTask,
     archiveTask,
     focusToday,
     toggleFocus,
   } = useApp();
+  const { concluir } = useExecucao();
   const { showToast } = useToast();
   const [modalTask, setModalTask] = useState<Task | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -149,8 +150,7 @@ export function TodayView({
   const totalToday = doneToday + pendentesHojeIds.size;
 
   function complete(task: Task) {
-    setTaskStatus(task.id, "done");
-    showToast("Tarefa concluída.", () => setTaskStatus(task.id, "todo"));
+    concluir({ taskId: task.id });
   }
 
   function openTask(task: Task) {

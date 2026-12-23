@@ -41,11 +41,21 @@ export async function POST(request: Request) {
   if (!corpoBruto || typeof corpoBruto !== "object" || Array.isArray(corpoBruto)) {
     return NextResponse.json({ erro: "corpo invalido" }, { status: 400 });
   }
-  const corpoDaRequisicao = corpoBruto as { titulo?: unknown; corpo?: unknown; exceto?: unknown };
+  const corpoDaRequisicao = corpoBruto as {
+    titulo?: unknown;
+    corpo?: unknown;
+    exceto?: unknown;
+    tag?: unknown;
+  };
 
   const titulo = typeof corpoDaRequisicao.titulo === "string" ? corpoDaRequisicao.titulo.slice(0, 200) : "";
   const corpo = typeof corpoDaRequisicao.corpo === "string" ? corpoDaRequisicao.corpo.slice(0, 500) : "";
   const exceto = typeof corpoDaRequisicao.exceto === "string" ? corpoDaRequisicao.exceto : null;
+  // Etiqueta do bloco: o aviso de um cronômetro não substitui o de outro.
+  const tag =
+    typeof corpoDaRequisicao.tag === "string" && /^zxp-bloco-[\w-]{1,120}$/.test(corpoDaRequisicao.tag)
+      ? corpoDaRequisicao.tag
+      : undefined;
   if (!titulo) return NextResponse.json({ erro: "sem titulo" }, { status: 400 });
 
   const supabase = createClient(URL_SUPABASE, CHAVE_ANON, {
@@ -65,7 +75,7 @@ export async function POST(request: Request) {
   // garante que cada pessoa só grava na PRÓPRIA linha, mas não impede ela de
   // gravar um destino qualquer.
   const inscricoes = ((data ?? []) as Inscricao[]).filter((i) => i.endpoint !== exceto);
-  const { enviados, mortas } = await enviarPush(inscricoes, { titulo, corpo });
+  const { enviados, mortas } = await enviarPush(inscricoes, { titulo, corpo, tag });
 
   if (mortas.length > 0) {
     await supabase.from("push_subscriptions").delete().in("endpoint", mortas);

@@ -169,7 +169,7 @@ export async function desativarPushDesteAparelho(): Promise<void> {
  * O aparelho que disparou a ação já mostrou a notificação local na hora —
  * receber a mesma coisa de volta pelo push seria aviso em dobro.
  */
-export async function avisarOutrosAparelhos(titulo: string, corpo: string): Promise<void> {
+export async function avisarOutrosAparelhos(titulo: string, corpo: string, tag: string): Promise<void> {
   if (!pushConfigurado() || !supabase) return;
   try {
     const { data } = await supabase.auth.getSession();
@@ -182,6 +182,7 @@ export async function avisarOutrosAparelhos(titulo: string, corpo: string): Prom
       body: JSON.stringify({
         titulo,
         corpo,
+        tag,
         exceto: await endpointDesteAparelho(),
       }),
     });

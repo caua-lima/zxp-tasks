@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
+import { useExecucao } from "@/context/ExecucaoContext";
 import { useAuth } from "@/context/AuthContext";
 import type { EstadoDaPonte } from "@/context/usePonteMarket";
 import { ehDono } from "@/lib/acessos";
@@ -114,11 +115,11 @@ export function ProjectView({ topicId }: { topicId: string }) {
     updateTopic,
     archiveTopic,
     restoreTopic,
-    setTaskStatus,
     board,
     espelharNoMarket,
     ponteMarket,
   } = useApp();
+  const { concluir } = useExecucao();
   const { user } = useAuth();
   const { showToast } = useToast();
   const [modalTask, setModalTask] = useState<Task | null>(null);
@@ -173,10 +174,7 @@ export function ProjectView({ topicId }: { topicId: string }) {
   }
 
   function complete(task: Task) {
-    setTaskStatus(task.id, "done");
-    showToast(wishlist ? "Comprado!" : "Tarefa concluída.", () =>
-      setTaskStatus(task.id, "todo")
-    );
+    concluir({ taskId: task.id });
   }
 
   // Nome vazio deixaria o projeto sem jeito de ser identificado em lugar

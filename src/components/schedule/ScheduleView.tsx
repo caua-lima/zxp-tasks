@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
+import { useExecucao } from "@/context/ExecucaoContext";
 import { ScheduleBlock } from "@/lib/types";
 import {
   DURATION_PRESETS,
@@ -23,21 +24,12 @@ import {
 } from "@/lib/schedule";
 import { addDaysISO, todayISO } from "@/lib/date-utils";
 import { instanteLocal } from "@/lib/programacao";
+import { ResultadoDoInicio } from "@/lib/task-execution";
 import { topicKind } from "@/lib/wishlist";
-import {
-  agendarFim,
-  avisarInicio,
-  avisarInicioLivre,
-  cancelarFim,
-  limparAvisoDeInicio,
-  pedirPermissao,
-  permissaoAtual,
-} from "@/lib/notifications";
 import { BotaoNotificacoes } from "./BotaoNotificacoes";
 import { EditarBloco } from "./EditarBloco";
 import { ProgramarModal } from "./ProgramarModal";
 import { BotaoDeVoz } from "./BotaoDeVoz";
-import { avisarOutrosAparelhos } from "@/lib/push";
 import { useToast } from "../shared/Toast";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 
@@ -53,8 +45,6 @@ function BlockRow({
   onFinish,
   onSkip,
   onPark,
-  onResume,
-  onReopen,
   onRemove,
 }: {
   block: ScheduleBlock;
@@ -69,8 +59,6 @@ function BlockRow({
   onFinish: () => void;
   onSkip: () => void;
   onPark: () => void;
-  onResume: () => void;
-  onReopen: () => void;
   onRemove: () => void;
 }) {
   const running = isRunning(block);
@@ -276,7 +264,7 @@ function BlockRow({
           </>
         ) : emEspera && !retomadoDepois ? (
           <button
-            onClick={onResume}
+            onClick={onStart}
             className="min-h-[44px] flex-1 rounded-md border border-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--surface2)]"
           >
             Retomar
@@ -289,10 +277,10 @@ function BlockRow({
           </span>
         ) : (
           <button
-            onClick={onReopen}
+            onClick={onStart}
             className="min-h-[44px] flex-1 rounded-md border border-[var(--border)] px-4 text-sm font-medium text-[var(--muted)] hover:bg-[var(--surface2)]"
           >
-            Reabrir
+            Reabrir e iniciar
           </button>
         )}
         <button
@@ -314,22 +302,18 @@ export function ScheduleView() {
     tasks,
     metas,
     programacoes,
-    setTaskStatus,
     addBlock,
     addBreak,
     extendPlanned,
     settings,
-    setParallelTimers,
     removeBlock,
-    startTimer,
-    pauseTimer,
-    finishBlock,
     skipBlockToday,
     parkBlockLater,
-    resumeParkedBlock,
-    reopenTimer,
+    fotografarExecucao,
+    desfazerExecucao,
     copyDay,
   } = useApp();
+  const { iniciar, pausar, concluir, mudarSimultaneo } = useExecucao();
   const { showToast } = useToast();
 
   const [date, setDate] = useState(todayISO());
@@ -450,56 +434,10 @@ export function ScheduleView() {
     return p ? instanteLocal(b.date, p.startTime) : undefined;
   };
 
-  /**
-   * Começar o bloco também avisa na central de notificações do aparelho.
-   *
-   * A permissão é pedida aqui, no clique, e não ao abrir o app: é o único
-   * momento em que o pedido faz sentido pra quem está usando — e navegador
-   * nenhum aceita o pedido fora de um gesto do usuário.
-   */
-  async function iniciarComAviso(block: ScheduleBlock) {
-    // Quem estava rodando ANTES do clique — depois já é tarde pra saber.
-    const pausados = settings.parallelTimers
-      ? []
-      : blocks.filter((b) => b.id !== block.id && isRunning(b));
-
-    startTimer(block.id);
-
-    if (pausados.length > 0) {
-      // Pausar por baixo dos panos é o que fazia parecer que rodar duas
-      // coisas juntas era impossível. Agora o app diz o que fez e oferece a
-      // opção no mesmo toque, em vez de esperar que a caixinha seja achada.
-      showToast(
-        `Pausei "${pausados[0].title}" pra começar esta.`,
-        () => {
-          setParallelTimers(true);
-          pausados.forEach((b) => startTimer(b.id));
-        },
-        "Rodar as duas"
-      );
-    }
-
-    const restanteMs = Math.max(0, remainingMs(block));
-    // Usa o resultado do pedido em vez de reler a permissão: no iPhone a
-    // releitura logo depois do prompt ainda vinha "default" e o aviso era
-    // descartado justo na vez em que a pessoa acabara de autorizar.
-    const permissao =
-      permissaoAtual() === "default" ? await pedirPermissao() : permissaoAtual();
-    if (permissao !== "granted") return;
-
-    if (block.openEnded) {
-      // Sem tempo combinado não há hora de fim pra prometer nem alarme pra
-      // agendar — só o aviso de que começou.
-      avisarInicioLivre(block.title, permissao);
-      void avisarOutrosAparelhos(`▶ ${block.title}`, "Em andamento, sem tempo definido.");
-      return;
-    }
-    avisarInicio(block.title, block.plannedMinutes, restanteMs, permissao);
-    agendarFim(block.id, block.title, block.plannedMinutes, restanteMs);
-    void avisarOutrosAparelhos(
-      `▶ ${block.title}`,
-      `Tarefa de ${block.plannedMinutes} min iniciada em outro aparelho.`
-    );
+  /** Reabrir um bloco de outro dia continua HOJE: a tela vai pra onde o relógio está. */
+  function irParaHoje(r: ResultadoDoInicio) {
+    const bloco = r.board.schedule.find((b) => b.id === r.blocoId);
+    if (bloco && bloco.date !== date) setDate(bloco.date);
   }
 
   function handleAdd(e: React.FormEvent) {
@@ -608,14 +546,14 @@ export function ScheduleView() {
             <input
               type="checkbox"
               checked={settings.parallelTimers}
-              onChange={(e) => setParallelTimers(e.target.checked)}
+              onChange={(e) => mudarSimultaneo(e.target.checked)}
               className="accent-[var(--accent)]"
             />
             Deixar mais de um cronômetro rodando
           </label>
           {rodandoAgora > 1 && (
             <span className="tabular-nums text-[11px] font-medium text-[var(--warning)]">
-              {rodandoAgora} cronômetros rodando — o total soma todos
+              {rodandoAgora} cronômetros ativos · o tempo simultâneo conta uma vez
             </span>
           )}
         </div>
@@ -864,7 +802,11 @@ export function ScheduleView() {
           type="button"
           onClick={() => {
             addBreak(date, BREAK_MINUTES);
-            showToast(`Intervalo de ${BREAK_MINUTES} min começou. Use o + pra esticar.`);
+            showToast(
+              isToday
+                ? `Intervalo de ${BREAK_MINUTES} min começou. Use o + pra esticar.`
+                : `Intervalo de ${BREAK_MINUTES} min planejado pra este dia.`
+            );
           }}
           className="min-h-[44px] rounded-xl border border-dashed border-[var(--border)] px-2 text-sm font-medium text-[var(--muted)] hover:bg-[var(--surface)] hover:text-[var(--foreground)]"
         >
@@ -907,10 +849,7 @@ export function ScheduleView() {
                   </p>
                 </div>
                 <button
-                  onClick={() => {
-                    resumeParkedBlock(b.id);
-                    showToast(`"${b.title}" voltou pro cronograma de hoje.`);
-                  }}
+                  onClick={() => iniciar({ blocoId: b.id }, () => setDate(todayISO()))}
                   className="min-h-[40px] shrink-0 rounded-md border border-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--surface2)]"
                 >
                   Retomar hoje
@@ -953,56 +892,27 @@ export function ScheduleView() {
               inicioProgramadoMs={inicioProgramado(block)}
               onEdit={() => setEditando(block)}
               onExtend={() => extendPlanned(block.id, EXTEND_MINUTES)}
-              onStart={() => iniciarComAviso(block)}
-              onPause={() => {
-                pauseTimer(block.id);
-                cancelarFim(block.id);
-                limparAvisoDeInicio();
-              }}
-              onFinish={() => {
-                // Olha a tarefa ANTES de concluir: depois ela já estará feita
-                // e não daria pra saber se foi este bloco que a fechou.
-                const vinculada = block.taskId
-                  ? tasks.find((t) => t.id === block.taskId && t.status !== "done")
-                  : undefined;
-                finishBlock(block.id);
-                cancelarFim(block.id);
-                limparAvisoDeInicio();
-                showToast(
-                  vinculada
-                    ? "Bloco concluído — e a tarefa no projeto também."
-                    : "Bloco concluído.",
-                  // Um bloco pode ser só uma sessão de uma tarefa maior; nesse
-                  // caso concluir a tarefa é errado, e desfazer tem que ser um
-                  // toque.
-                  vinculada ? () => setTaskStatus(vinculada.id, "todo") : undefined
-                );
-              }}
+              onStart={() => iniciar({ blocoId: block.id }, irParaHoje)}
+              onPause={() => pausar(block.id)}
+              onFinish={() => concluir({ blocoId: block.id })}
               onSkip={() => {
+                const foto = fotografarExecucao({ blocoId: block.id });
                 skipBlockToday(block.id);
-                cancelarFim(block.id);
-                limparAvisoDeInicio();
                 showToast(
                   block.programacaoId
                     ? "Marcado como não aconteceu — nenhum tempo contado."
                     : "Marcado como não feito.",
-                  () => reopenTimer(block.id)
+                  () => desfazerExecucao(foto)
                 );
               }}
               onPark={() => {
+                const foto = fotografarExecucao({ blocoId: block.id });
                 parkBlockLater(block.id);
-                cancelarFim(block.id);
-                limparAvisoDeInicio();
                 showToast(
                   "Guardado pra depois — o tempo feito fica contado hoje.",
-                  () => reopenTimer(block.id)
+                  () => desfazerExecucao(foto)
                 );
               }}
-              onResume={() => {
-                resumeParkedBlock(block.id);
-                showToast("De volta ao cronograma. É só tocar em Começar.");
-              }}
-              onReopen={() => reopenTimer(block.id)}
               onRemove={() => setConfirmRemove(block)}
             />
           ))}
