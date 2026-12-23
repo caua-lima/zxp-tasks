@@ -208,16 +208,16 @@ export function aplicarResposta(
     if (excluidas.has(t.id)) {
       // Continua lá mesmo depois do pedido: quem criou foi outra pessoa.
       if (la) ignorar.add(t.id);
-      return { ...t, market: undefined };
+      // Se não sobrou nada meu lá e um dia me passarem de novo, ela reaparece.
+      return { ...t, market: la ? undefined : "saiu" };
     }
     // Tinha saído de mim no Market e voltou: sai da lixeira.
     if (la && t.market === "saiu" && t.deletedAt) t = { ...t, deletedAt: undefined, updatedAt: nowIso };
-    // Sem ligação válida, não há edição daqui a proteger: vale o que está lá.
-    const antes = pedido.noEnvio.get(t.id) ?? (typeof t.market === "string" ? comparavel(t) : undefined);
+    const noEnvio = pedido.noEnvio.get(t.id);
     if (t.deletedAt || !taskBelongsToTopic(t, topico.id)) {
       // Saiu daqui DURANTE o envio, e já chegou lá: guarda a ligação, que é o
       // que faz o próximo envio tirar de lá também.
-      return la && antes ? { ...t, market: comparavel(la) } : t;
+      return la && noEnvio ? { ...t, market: comparavel(la) } : t;
     }
 
     if (ausentes.has(t.id)) {
@@ -226,6 +226,8 @@ export function aplicarResposta(
       // dá pra restaurar. Sem a ligação, pra não tentar apagar de volta.
       return ligada(t) ? { ...t, market: "saiu", deletedAt: nowIso, updatedAt: nowIso } : t;
     }
+    // Sem ligação válida, não há edição daqui a proteger: vale o que está lá.
+    const antes = noEnvio ?? (typeof t.market === "string" ? comparavel(t) : undefined);
     if (!la || !antes) return t;
 
     ignorar.delete(t.id);
