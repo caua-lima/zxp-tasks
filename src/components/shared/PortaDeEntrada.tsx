@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { traduzErroAuth } from "@/lib/auth-errors";
+import { Serra } from "../altitude/Serra";
 import { ZxpMark } from "../ZxpMark";
 
 /**
@@ -27,7 +28,7 @@ export function PortaDeEntrada({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <Moldura>
-        <p className="text-sm text-[var(--muted)]">Verificando sua sessão…</p>
+        <p role="status" className="text-[15px] text-[var(--muted)]">Verificando sua sessão…</p>
       </Moldura>
     );
   }
@@ -43,7 +44,7 @@ export function PortaDeEntrada({ children }: { children: React.ReactNode }) {
         <p className="text-sm font-medium text-[var(--foreground)]">
           Este ambiente está sem as chaves de sincronização.
         </p>
-        <p className="mt-2 text-xs leading-relaxed text-[var(--muted)]">
+        <p className="mt-2 text-sm text-[var(--muted)]">
           Faltam <code className="text-[var(--accent)]">NEXT_PUBLIC_SUPABASE_URL</code> e{" "}
           <code className="text-[var(--accent)]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>. Sem
           elas não há como verificar quem está entrando.
@@ -57,33 +58,37 @@ export function PortaDeEntrada({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+/** A serra ocupa a própria área; os campos ficam em fundo liso, sempre legíveis. */
 function Moldura({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-dvh w-full items-center justify-center bg-[var(--background)] p-6">
-      <div className="w-full max-w-sm">
-        <div className="mb-7 flex items-center gap-3">
-          <ZxpMark size={40} />
-          <div>
-            <p className="font-[family-name:var(--font-display)] text-lg font-bold leading-none text-[var(--foreground)]">
-              ZXP Tasks
-            </p>
-            <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-              ZXP Solutions
-            </p>
-          </div>
+    <div className="grid min-h-dvh w-full grid-rows-[clamp(120px,24dvh,220px)_1fr] bg-[var(--background)] lg:grid-cols-[1.15fr_1fr] lg:grid-rows-1">
+      <div aria-hidden="true" className="relative border-b border-[var(--border)] lg:border-b-0 lg:border-r">
+        <div className="absolute inset-0 lg:hidden">
+          <Serra versao="compacta" />
         </div>
-        {children}
+        <div className="absolute inset-0 hidden lg:block">
+          <Serra versao="ampla" />
+        </div>
       </div>
+      <main className="flex justify-center p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:items-center">
+        <div className="w-full max-w-sm">
+          <div className="mb-6 flex items-center gap-3">
+            <ZxpMark size={44} />
+            <div>
+              <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold leading-tight text-[var(--foreground)]">
+                ZXP Tasks
+              </h1>
+              <p className="text-sm text-[var(--muted)]">Seu dia, um bloco de cada vez.</p>
+            </div>
+          </div>
+          {children}
+        </div>
+      </main>
     </div>
   );
 }
 
-const campo =
-  "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--focus)]";
-
-const botao =
-  "min-h-[44px] w-full rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-dark)] disabled:opacity-40";
-const rotulo = "mb-1 block text-xs text-[var(--muted)]";
+const botao = "botao botao-primario w-full";
 
 /** Regra do próprio Supabase — validar aqui evita ida e volta ao servidor. */
 const SENHA_MINIMA = 6;
@@ -91,7 +96,7 @@ const SENHA_MINIMA = 6;
 function Erro({ children }: { children: string }) {
   if (!children) return null;
   return (
-    <p role="alert" className="text-xs text-[var(--danger)]">
+    <p role="alert" className="text-sm text-[var(--danger)]">
       {children}
     </p>
   );
@@ -110,18 +115,14 @@ function TelaDeLogin() {
 
   return (
     <Moldura>
-      <div className="mb-5 flex gap-1">
+      <div role="group" aria-label="Entrar ou criar acesso" className="mb-5 grid grid-cols-2 gap-1.5">
         {(["entrar", "criar"] as const).map((k) => (
           <button
             key={k}
             type="button"
             onClick={() => setAba(k)}
             aria-pressed={aba === k}
-            className={`min-h-[44px] flex-1 rounded-md px-3 text-sm font-medium transition ${
-              aba === k
-                ? "bg-[var(--surface2)] text-[var(--foreground)]"
-                : "text-[var(--muted)] hover:bg-[var(--surface)]"
-            }`}
+            className="botao"
           >
             {k === "entrar" ? "Entrar" : "Criar acesso"}
           </button>
@@ -130,7 +131,7 @@ function TelaDeLogin() {
 
       {aba === "entrar" ? <FormEntrar /> : <FormCriar />}
 
-      <p className="mt-5 text-[11px] leading-relaxed text-[var(--muted)]">
+      <p className="mt-5 text-sm text-[var(--muted)]">
         {aba === "entrar"
           ? "Seus dados ficam na sua conta e acompanham você em qualquer aparelho."
           : "O acesso novo começa vazio, sem as tarefas de outra conta."}
@@ -160,9 +161,9 @@ function FormEntrar() {
   }
 
   return (
-    <form onSubmit={entrar} className="space-y-3">
+    <form onSubmit={entrar} className="space-y-4">
       <div>
-        <label htmlFor="porta-email" className={rotulo}>
+        <label htmlFor="porta-email" className="rotulo">
           E-mail
         </label>
         <input
@@ -172,11 +173,11 @@ function FormEntrar() {
           autoFocus
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={campo}
+          className="campo"
         />
       </div>
       <div>
-        <label htmlFor="porta-senha" className={rotulo}>
+        <label htmlFor="porta-senha" className="rotulo">
           Senha
         </label>
         <input
@@ -185,7 +186,7 @@ function FormEntrar() {
           autoComplete="current-password"
           value={senha}
           onChange={(e) => setSenha(e.target.value)}
-          className={campo}
+          className="campo"
         />
       </div>
       <Erro>{erro}</Erro>
@@ -233,9 +234,9 @@ function FormCriar() {
   }
 
   return (
-    <form onSubmit={criar} className="space-y-3">
+    <form onSubmit={criar} className="space-y-4">
       <div>
-        <label htmlFor="criar-email" className={rotulo}>
+        <label htmlFor="criar-email" className="rotulo">
           E-mail
         </label>
         <input
@@ -245,11 +246,11 @@ function FormCriar() {
           autoFocus
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          className={campo}
+          className="campo"
         />
       </div>
       <div>
-        <label htmlFor="criar-senha" className={rotulo}>
+        <label htmlFor="criar-senha" className="rotulo">
           Senha (mínimo {SENHA_MINIMA} caracteres)
         </label>
         <input
@@ -258,11 +259,11 @@ function FormCriar() {
           autoComplete="new-password"
           value={senha}
           onChange={(e) => setSenha(e.target.value)}
-          className={campo}
+          className="campo"
         />
       </div>
       <div>
-        <label htmlFor="criar-repetir" className={rotulo}>
+        <label htmlFor="criar-repetir" className="rotulo">
           Repita a senha
         </label>
         <input
@@ -271,7 +272,7 @@ function FormCriar() {
           autoComplete="new-password"
           value={repetir}
           onChange={(e) => setRepetir(e.target.value)}
-          className={campo}
+          className="campo"
         />
       </div>
       <Erro>{erro}</Erro>
@@ -312,14 +313,14 @@ function FormCodigo({ email, onVoltar }: { email: string; onVoltar: () => void }
         e.preventDefault();
         void executar(() => confirmarCodigo(email, codigo));
       }}
-      className="space-y-3"
+      className="space-y-4"
     >
-      <p className="text-xs leading-relaxed text-[var(--muted)]">
-        Enviamos um e-mail para <span className="text-[var(--foreground)]">{email}</span>. Digite o
+      <p className="text-[15px] text-[var(--muted)]">
+        Enviamos um e-mail para <span className="break-all text-[var(--foreground)]">{email}</span>. Digite o
         código, ou clique no link se ele vier no lugar. Olhe também o spam.
       </p>
       <div>
-        <label htmlFor="criar-codigo" className={rotulo}>
+        <label htmlFor="criar-codigo" className="rotulo">
           Código de verificação
         </label>
         <input
@@ -330,12 +331,12 @@ function FormCodigo({ email, onVoltar }: { email: string; onVoltar: () => void }
           maxLength={10}
           value={codigo}
           onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))}
-          className={`${campo} text-center text-lg tracking-[0.3em]`}
+          className="campo text-center text-xl tabular-nums tracking-[0.3em]"
         />
       </div>
       <Erro>{erro}</Erro>
       {aviso && (
-        <p role="status" className="text-xs text-[var(--success)]">
+        <p role="status" className="text-sm text-[var(--success)]">
           {aviso}
         </p>
       )}
@@ -346,7 +347,7 @@ function FormCodigo({ email, onVoltar }: { email: string; onVoltar: () => void }
         <button
           type="button"
           onClick={onVoltar}
-          className="min-h-[40px] text-xs text-[var(--muted)] hover:text-[var(--foreground)]"
+          className="botao"
         >
           Voltar
         </button>
@@ -359,7 +360,7 @@ function FormCodigo({ email, onVoltar }: { email: string; onVoltar: () => void }
               setAviso("Código reenviado.");
             })
           }
-          className="min-h-[40px] text-xs text-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-40"
+          className="botao"
         >
           Reenviar código
         </button>
