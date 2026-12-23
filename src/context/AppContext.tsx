@@ -27,7 +27,7 @@ import {
 import { loadBoard, pushBackup, saveBoard } from "@/lib/storage";
 import { nextTopicColor } from "@/lib/colors";
 import { migrateBoard } from "@/lib/task-migrations";
-import { mergeImportedData, MergeReport, validateBackup } from "@/lib/task-backup";
+import { mergeImportedData, MergeReport, pararRelogiosImportados, validateBackup } from "@/lib/task-backup";
 import { sincronizarQuadros } from "@/lib/sync-merge";
 import { avisosRestantesDoDia } from "@/lib/despertador";
 import { avisarDespertador } from "@/lib/notifications";
@@ -65,6 +65,7 @@ import {
   pararIndisponiveis,
   pararTarefas,
   pausarBloco,
+  reconciliarExecucoes,
   ResultadoDoInicio,
 } from "@/lib/task-execution";
 import {
@@ -281,7 +282,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setBoard(cloud);
     } else {
       const base = lerBase(uid);
-      setBoard((atual) => sincronizarQuadros(atual, base, cloud));
+      const agoraMs = Date.now();
+      setBoard((atual) => reconciliarExecucoes(sincronizarQuadros(atual, base, cloud), agoraMs));
     }
     adotarComoBase(uid, cloud);
     setSyncStatus("synced");
@@ -381,9 +383,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // outro sentido, quem passou do teto de tempo do projeto e ninguém
         // voltou pra concluir.
         const r2 = autoConcluirBlocos(r1.board, Date.now());
+        // Quadro gravado por uma versão antiga pode trazer tarefa feita com o
+        // relógio correndo; aqui ele para no instante em que ela foi concluída.
+        const r3 = reconciliarExecucoes(r2.board, Date.now());
         // Devolve o MESMO objeto quando nada mudou: sem isto, cada minuto
         // dispararia uma gravação e uma sincronização à toa.
-        return r1.mudou || r2.mudou ? r2.board : b;
+        return r1.mudou || r2.mudou || r3 !== r2.board ? r3 : b;
       });
     }
     // Primeira rodada fora do corpo do efeito, e não como setState síncrono.
@@ -1123,7 +1128,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (json: string, mode: "merge" | "replace"): MergeReport | null => {
       const validation = validateBackup(json);
       if (!validation.valid) return null;
-      const incoming = migrateBoard(JSON.parse(json));
+      const incoming = pararRelogiosImportados(migrateBoard(JSON.parse(json)));
 
       if (mode === "replace") {
         const report: MergeReport = {

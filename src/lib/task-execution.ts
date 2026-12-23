@@ -541,3 +541,72 @@ export function verboDeInicio(task: Task, execucao: ExecucaoNoCartao | undefined
   if (execucao?.estado === "guardada") return "Retomar";
   return execucao?.estado === "pausada" ? "Continuar" : "Iniciar";
 }
+
+/**
+ * Acerta tarefa e cronômetro depois de o quadro receber algo de FORA: outro
+ * aparelho, o Market, um backup, ou um quadro gravado por versão antiga.
+ *
+ * Cada lado chega certo sozinho, mas a soma pode não fechar: concluída no
+ * celular e correndo no PC, ou a mesma tarefa iniciada nos dois sem internet.
+ * Os instantes de encerramento saem dos dados, não da hora da checagem, então
+ * dois aparelhos que recebem o mesmo quadro chegam ao mesmo resultado.
+ *
+ * Nada a acertar devolve o MESMO quadro.
+ */
+export function reconciliarExecucoes(board: Board, agoraMs: number): Board {
+  const correndo = board.schedule.filter((b) => isRunning(b) && b.taskId && !b.isBreak);
+  if (correndo.length === 0) return board;
+  const tarefas = new Map(board.tasks.map((t) => [t.id, t]));
+  const projetos = new Map(board.topics.map((t) => [t.id, t]));
+  /** Quando o outro lado parou isto; um carimbo de antes do início não serve. */
+  const parou = (b: ScheduleBlock, carimbo: string | null | undefined) => {
+    const ms = Date.parse(carimbo ?? "");
+    return ms >= Date.parse(b.startedAt!) ? Math.min(ms, agoraMs) : agoraMs;
+  };
+
+  const blocos = new Map<string, ScheduleBlock | null>();
+  const voltamPraFazendo = new Map<string, string>();
+  const vivos = new Map<string, ScheduleBlock[]>();
+  for (const b of correndo) {
+    const t = tarefas.get(b.taskId!);
+    if (!t) continue; // vínculo órfão: segue como bloco avulso
+    const projeto = projetos.get(t.topicId);
+    const fora = t.deletedAt ?? t.archivedAt ?? projeto?.deletedAt ?? projeto?.archivedAt;
+    // O último gesto decide: começou DEPOIS de concluída ou de voltar pra fila,
+    // então a intenção mais nova é trabalhar nela.
+    const mexeu = (t.status === "done" && t.completedAt) || t.updatedAt;
+    if (fora || isWishlist(projeto)) {
+      blocos.set(b.id, pauseBlock(b, parou(b, fora)));
+    } else if (t.status !== "doing" && Date.parse(mexeu) >= Date.parse(b.startedAt!)) {
+      const fim = parou(b, mexeu);
+      blocos.set(b.id, t.status === "done" ? completeBlock(b, iso(fim)) : pauseBlock(b, fim));
+    } else {
+      if (t.status !== "doing") voltamPraFazendo.set(t.id, b.startedAt!);
+      vivos.set(t.id, [...(vivos.get(t.id) ?? []), b]);
+    }
+  }
+
+  // A mesma tarefa contando em dois blocos: fica o que começou primeiro, que já
+  // cobre todo o trecho aberto do outro. Os trechos fechados de cada um ficam.
+  for (const lista of vivos.values()) {
+    for (const repetido of lista.sort(maisAntigo).slice(1)) {
+      const criadoSozinho = repetido.id.startsWith("exec-") && repetido.accumulatedMs === 0;
+      blocos.set(repetido.id, criadoSozinho ? null : { ...repetido, startedAt: undefined });
+    }
+  }
+
+  if (blocos.size === 0 && voltamPraFazendo.size === 0) return board;
+  return {
+    ...board,
+    schedule: board.schedule.flatMap((b) => (blocos.has(b.id) ? (blocos.get(b.id) ?? []) : b)),
+    tasks:
+      voltamPraFazendo.size === 0
+        ? board.tasks
+        : board.tasks.map((t) => {
+            const desde = voltamPraFazendo.get(t.id);
+            return desde
+              ? { ...t, status: "doing" as const, completedAt: undefined, updatedAt: t.updatedAt > desde ? t.updatedAt : desde }
+              : t;
+          }),
+  };
+}
