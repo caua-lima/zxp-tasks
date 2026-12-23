@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AuthProvider } from "@/context/AuthContext";
+import { Serra } from "@/components/altitude/Serra";
 import { PortaDeEntrada } from "@/components/shared/PortaDeEntrada";
 import { abrirSessaoDosMarcos } from "@/lib/marcos-sessao";
 
@@ -28,15 +29,18 @@ function Conectar() {
   }, []);
 
   return (
-    <div className="flex h-dvh flex-col items-center justify-center gap-4 p-6 text-center">
-      <p role={erro ? "alert" : "status"} className="max-w-sm text-sm leading-relaxed text-[var(--muted)]">
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-[var(--background)] p-6 text-center">
+      <span aria-hidden="true" className="relative h-28 w-full max-w-sm overflow-hidden rounded-3xl border border-[var(--border)]">
+        <Serra versao="compacta" />
+      </span>
+      <p role={erro ? "alert" : "status"} className="max-w-sm text-[15px] text-[var(--muted)]">
         {erro || "Abrindo seus marcos…"}
       </p>
       {erro && (
-        <Link href="/" className="text-sm font-medium text-[var(--accent)]">
+        <Link href="/" className="botao">
           Voltar ao cronograma
         </Link>
       )}
-    </div>
+    </main>
   );
 }
