@@ -352,14 +352,14 @@ export function Sidebar({
               <div className="space-y-0.5">{ANALISE.map(botaoDe)}</div>
             </Secao>
             <p className="px-3 pb-1 pt-2 text-[13px] font-semibold text-[var(--muted)]">Pessoal</p>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-[auto_1fr] gap-1">
               {PESSOAL.map((r) => (
                 <Link
                   key={r.href}
                   href={r.href}
                   onClick={onClose}
                   aria-current={caminho === r.href || caminho.startsWith(`${r.href}/`) ? "page" : undefined}
-                  className="item gap-2 px-2.5 text-sm"
+                  className="item gap-1.5 px-2 text-sm"
                 >
                   <Icone nome={r.icone} tamanho={18} />
                   {r.rotulo}
