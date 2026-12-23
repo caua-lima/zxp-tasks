@@ -36,12 +36,14 @@ import { todayISO } from "@/lib/date-utils";
 import { useAuth } from "./AuthContext";
 import {
   adotarComoBase,
+  donoDoQuadroLocal,
   fetchCloudBoard,
   lerBase,
   pushBoardToCloud,
   subscribeToCloudBoard,
 } from "@/lib/cloud-sync";
 import { registrarAparelho } from "@/lib/push";
+import { COMECAR_ZERADO, quadroLocalFicaDeFora } from "@/lib/quadro-inicial";
 import { createTask, NewTaskInput } from "@/lib/task-factory";
 import { concluirTarefaNoBoard } from "@/lib/task-completion";
 import {
@@ -182,6 +184,14 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+/** Cópia local do quadro que vai sair da tela por ser de outra conta. */
+function guardarQuadroLocal() {
+  const { status, board } = loadBoard();
+  if (status === "ok" && (board.topics.length > 0 || board.tasks.length > 0)) {
+    pushBackup(board, "Antes de entrar em outra conta");
+  }
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [board, setBoard] = useState<Board>(emptyBoard);
   const [ready, setReady] = useState(false);
@@ -230,6 +240,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // dependência do efeito reiniciava a "primeira sincronização" o tempo
   // todo — era isso que fazia a reconciliação acontecer repetidamente.
   const userId = user?.id ?? null;
+  const comecarZerado = user?.user_metadata?.[COMECAR_ZERADO] === true;
 
   /**
    * Junta o quadro vindo da nuvem com o deste aparelho.
@@ -241,12 +252,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * Se o resultado difere da nuvem, o efeito de envio abaixo sobe a diferença.
    */
   const receberDaNuvem = useCallback((uid: string, cloud: Board) => {
-    const base = lerBase(uid);
-    setBoard((atual) => sincronizarQuadros(atual, base, cloud));
+    if (quadroLocalFicaDeFora(donoDoQuadroLocal(), uid, comecarZerado)) {
+      guardarQuadroLocal();
+      setBoard(cloud);
+    } else {
+      const base = lerBase(uid);
+      setBoard((atual) => sincronizarQuadros(atual, base, cloud));
+    }
     adotarComoBase(uid, cloud);
     setSyncStatus("synced");
     setLastSyncedAt(new Date().toISOString());
-  }, []);
+  }, [comecarZerado]);
 
   useEffect(() => {
     if (!userId) {
@@ -265,11 +281,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (cloud === "empty") {
           if (!initialSyncDone.current) {
             initialSyncDone.current = true;
-            // Conta nova: semeia a nuvem com o que já existe aqui.
-            setBoard((current) => {
-              pushBoardToCloud(userId, current).catch(() => {});
-              return current;
-            });
+            if (quadroLocalFicaDeFora(donoDoQuadroLocal(), userId, comecarZerado)) {
+              // O que está neste aparelho não é desta conta: começa vazia.
+              // A base muda de dono ANTES do envio — se ele falhar, o que a
+              // pessoa criar daqui em diante já é reconhecido como dela.
+              guardarQuadroLocal();
+              const vazio = emptyBoard();
+              adotarComoBase(userId, vazio);
+              setBoard(vazio);
+              pushBoardToCloud(userId, vazio).catch(() => {});
+            } else {
+              // Conta nova: semeia a nuvem com o que já existe aqui.
+              setBoard((current) => {
+                pushBoardToCloud(userId, current).catch(() => {});
+                return current;
+              });
+            }
             setSyncStatus("synced");
             setLastSyncedAt(new Date().toISOString());
           }
@@ -290,7 +317,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       initialSyncDone.current = false;
     };
-  }, [userId, receberDaNuvem]);
+  }, [userId, comecarZerado, receberDaNuvem]);
 
   /**
    * Inscreve este aparelho no push assim que houver login e permissão.

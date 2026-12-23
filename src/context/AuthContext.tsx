@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import type { User } from "@supabase/supabase-js";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { desativarPushDesteAparelho } from "@/lib/push";
+import { COMECAR_ZERADO } from "@/lib/quadro-inicial";
 
 /**
  * Resultado do cadastro. `precisaConfirmarEmail` é true quando o Supabase
@@ -22,6 +23,9 @@ interface AuthContextValue {
   syncAvailable: boolean;
   login: (email: string, senha: string) => Promise<void>;
   signUp: (email: string, senha: string) => Promise<SignUpResult>;
+  /** Confirma o cadastro com o código que chegou no e-mail — já entra logado. */
+  confirmarCodigo: (email: string, codigo: string) => Promise<void>;
+  reenviarCodigo: (email: string) => Promise<void>;
   logout: () => Promise<void>;
   updateEmail: (novoEmail: string) => Promise<void>;
   updatePassword: (novaSenha: string) => Promise<void>;
@@ -94,9 +98,41 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error } = await client.auth.signUp({
       email: email.trim(),
       password: senha,
+      options: {
+        emailRedirectTo: window.location.origin,
+        // Fica na conta, não no aparelho: o celular que entrar depois também
+        // precisa saber que o quadro antigo dele não vai junto.
+        data: { [COMECAR_ZERADO]: true },
+      },
     });
     if (error) throw error;
+    // Com a confirmação ligada, o Supabase não acusa e-mail repetido: devolve
+    // um usuário sem identidades e não manda código nenhum. Sem isto a pessoa
+    // ficaria esperando um e-mail que nunca vem.
+    if (!data.session && data.user?.identities?.length === 0) {
+      throw new Error("User already registered");
+    }
     return { precisaConfirmarEmail: !data.session };
+  }
+
+  async function confirmarCodigo(email: string, codigo: string) {
+    const client = exigeSupabase();
+    const { error } = await client.auth.verifyOtp({
+      email: email.trim(),
+      token: codigo.trim(),
+      type: "email",
+    });
+    if (error) throw error;
+  }
+
+  async function reenviarCodigo(email: string) {
+    const client = exigeSupabase();
+    const { error } = await client.auth.resend({
+      type: "signup",
+      email: email.trim(),
+      options: { emailRedirectTo: window.location.origin },
+    });
+    if (error) throw error;
   }
 
   async function logout() {
@@ -127,6 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         syncAvailable: supabaseConfigured,
         login,
         signUp,
+        confirmarCodigo,
+        reenviarCodigo,
         logout,
         updateEmail,
         updatePassword,

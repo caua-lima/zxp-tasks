@@ -80,6 +80,16 @@ export function lerBase(uid: string): Board | null {
   }
 }
 
+/** De qual conta é o quadro guardado neste aparelho; `null` se nunca sincronizou. */
+export function donoDoQuadroLocal(): string | null {
+  try {
+    const salvo = JSON.parse(localStorage.getItem(CHAVE_BASE) ?? "null") as { uid?: unknown } | null;
+    return typeof salvo?.uid === "string" ? salvo.uid : null;
+  } catch {
+    return null;
+  }
+}
+
 function gravarBase(uid: string, board: Board) {
   try {
     localStorage.setItem(CHAVE_BASE, JSON.stringify({ uid, board: sanitize(board) }));

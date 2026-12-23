@@ -17,8 +17,9 @@ import { ZxpMark } from "../ZxpMark";
  *    próprio quadro. Criar tarefa no PC e não achar no celular não era um
  *    defeito de sincronização: era a ausência dela.
  *
- * O quadro que já existia neste navegador não se perde. Ele continua no
- * `localStorage` e é unido ao da nuvem no primeiro login.
+ * O quadro que já existia neste navegador não se perde: é unido ao da nuvem
+ * no primeiro login, ou guardado como backup local se for de outra conta
+ * (ver `quadro-inicial.ts`).
  */
 export function PortaDeEntrada({ children }: { children: React.ReactNode }) {
   const { user, loading, syncAvailable } = useAuth();
@@ -80,14 +81,65 @@ function Moldura({ children }: { children: React.ReactNode }) {
 const campo =
   "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--focus)]";
 
+const botao =
+  "min-h-[44px] w-full rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-dark)] disabled:opacity-40";
+const rotulo = "mb-1 block text-xs text-[var(--muted)]";
+
+/** Regra do próprio Supabase — validar aqui evita ida e volta ao servidor. */
+const SENHA_MINIMA = 6;
+
+function Erro({ children }: { children: string }) {
+  if (!children) return null;
+  return (
+    <p role="alert" className="text-xs text-[var(--danger)]">
+      {children}
+    </p>
+  );
+}
+
 /**
- * Só entrar — criar conta não fica na porta de entrada de propósito.
+ * Entrar ou criar acesso.
  *
- * Um cadastro aberto aqui devolveria o problema que o login veio resolver:
- * qualquer pessoa com o endereço passaria a ter uma conta. Contas novas são
- * criadas por dentro, em Conta, por quem já está autenticado.
+ * A aba de criar não abre o app pra qualquer um por si só: quem decide se
+ * cadastro novo é aceito é o Supabase (Authentication → Sign In / Providers →
+ * Allow new users to sign up). Criados os acessos necessários, é lá que se
+ * tranca. E cada conta só enxerga o próprio quadro (RLS).
  */
 function TelaDeLogin() {
+  const [aba, setAba] = useState<"entrar" | "criar">("entrar");
+
+  return (
+    <Moldura>
+      <div className="mb-5 flex gap-1">
+        {(["entrar", "criar"] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            onClick={() => setAba(k)}
+            aria-pressed={aba === k}
+            className={`min-h-[44px] flex-1 rounded-md px-3 text-sm font-medium transition ${
+              aba === k
+                ? "bg-[var(--surface2)] text-[var(--foreground)]"
+                : "text-[var(--muted)] hover:bg-[var(--surface)]"
+            }`}
+          >
+            {k === "entrar" ? "Entrar" : "Criar acesso"}
+          </button>
+        ))}
+      </div>
+
+      {aba === "entrar" ? <FormEntrar /> : <FormCriar />}
+
+      <p className="mt-5 text-[11px] leading-relaxed text-[var(--muted)]">
+        {aba === "entrar"
+          ? "Seus dados ficam na sua conta e acompanham você em qualquer aparelho."
+          : "O acesso novo começa vazio, sem as tarefas de outra conta."}
+      </p>
+    </Moldura>
+  );
+}
+
+function FormEntrar() {
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
@@ -108,54 +160,210 @@ function TelaDeLogin() {
   }
 
   return (
-    <Moldura>
-      <form onSubmit={entrar} className="space-y-3">
-        <div>
-          <label htmlFor="porta-email" className="mb-1 block text-xs text-[var(--muted)]">
-            E-mail
-          </label>
-          <input
-            id="porta-email"
-            type="email"
-            autoComplete="username"
-            autoFocus
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className={campo}
-          />
-        </div>
-        <div>
-          <label htmlFor="porta-senha" className="mb-1 block text-xs text-[var(--muted)]">
-            Senha
-          </label>
-          <input
-            id="porta-senha"
-            type="password"
-            autoComplete="current-password"
-            value={senha}
-            onChange={(e) => setSenha(e.target.value)}
-            className={campo}
-          />
-        </div>
+    <form onSubmit={entrar} className="space-y-3">
+      <div>
+        <label htmlFor="porta-email" className={rotulo}>
+          E-mail
+        </label>
+        <input
+          id="porta-email"
+          type="email"
+          autoComplete="username"
+          autoFocus
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={campo}
+        />
+      </div>
+      <div>
+        <label htmlFor="porta-senha" className={rotulo}>
+          Senha
+        </label>
+        <input
+          id="porta-senha"
+          type="password"
+          autoComplete="current-password"
+          value={senha}
+          onChange={(e) => setSenha(e.target.value)}
+          className={campo}
+        />
+      </div>
+      <Erro>{erro}</Erro>
+      <button type="submit" disabled={enviando || !email.trim() || !senha} className={botao}>
+        {enviando ? "Entrando…" : "Entrar"}
+      </button>
+    </form>
+  );
+}
 
-        {erro && (
-          <p role="alert" className="text-xs text-[var(--danger)]">
-            {erro}
-          </p>
-        )}
+function FormCriar() {
+  const { signUp } = useAuth();
+  const [email, setEmail] = useState("");
+  const [senha, setSenha] = useState("");
+  const [repetir, setRepetir] = useState("");
+  const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [aguardandoCodigo, setAguardandoCodigo] = useState(false);
 
-        <button
-          type="submit"
-          disabled={enviando || !email.trim() || !senha}
-          className="min-h-[44px] w-full rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-dark)] disabled:opacity-40"
-        >
-          {enviando ? "Entrando…" : "Entrar"}
-        </button>
-      </form>
+  async function criar(e: FormEvent) {
+    e.preventDefault();
+    setErro("");
+    if (senha.length < SENHA_MINIMA) {
+      setErro(`A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`);
+      return;
+    }
+    if (senha !== repetir) {
+      setErro("As duas senhas não são iguais.");
+      return;
+    }
+    setEnviando(true);
+    try {
+      // Sem confirmação ligada no Supabase já volta logado, e esta tela some.
+      const { precisaConfirmarEmail } = await signUp(email, senha);
+      setAguardandoCodigo(precisaConfirmarEmail);
+    } catch (falha) {
+      setErro(traduzErroAuth(falha));
+    } finally {
+      setEnviando(false);
+    }
+  }
 
-      <p className="mt-5 text-[11px] leading-relaxed text-[var(--muted)]">
-        Seus dados ficam na sua conta e acompanham você em qualquer aparelho.
+  if (aguardandoCodigo) {
+    return <FormCodigo email={email.trim()} onVoltar={() => setAguardandoCodigo(false)} />;
+  }
+
+  return (
+    <form onSubmit={criar} className="space-y-3">
+      <div>
+        <label htmlFor="criar-email" className={rotulo}>
+          E-mail
+        </label>
+        <input
+          id="criar-email"
+          type="email"
+          autoComplete="username"
+          autoFocus
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          className={campo}
+        />
+      </div>
+      <div>
+        <label htmlFor="criar-senha" className={rotulo}>
+          Senha (mínimo {SENHA_MINIMA} caracteres)
+        </label>
+        <input
+          id="criar-senha"
+          type="password"
+          autoComplete="new-password"
+          value={senha}
+          onChange={(e) => setSenha(e.target.value)}
+          className={campo}
+        />
+      </div>
+      <div>
+        <label htmlFor="criar-repetir" className={rotulo}>
+          Repita a senha
+        </label>
+        <input
+          id="criar-repetir"
+          type="password"
+          autoComplete="new-password"
+          value={repetir}
+          onChange={(e) => setRepetir(e.target.value)}
+          className={campo}
+        />
+      </div>
+      <Erro>{erro}</Erro>
+      <button
+        type="submit"
+        disabled={enviando || !email.trim() || !senha || !repetir}
+        className={botao}
+      >
+        {enviando ? "Criando…" : "Criar acesso"}
+      </button>
+    </form>
+  );
+}
+
+function FormCodigo({ email, onVoltar }: { email: string; onVoltar: () => void }) {
+  const { confirmarCodigo, reenviarCodigo } = useAuth();
+  const [codigo, setCodigo] = useState("");
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+  async function executar(acao: () => Promise<void>) {
+    setErro("");
+    setAviso("");
+    setEnviando(true);
+    try {
+      await acao();
+    } catch (falha) {
+      setErro(traduzErroAuth(falha));
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void executar(() => confirmarCodigo(email, codigo));
+      }}
+      className="space-y-3"
+    >
+      <p className="text-xs leading-relaxed text-[var(--muted)]">
+        Enviamos um e-mail para <span className="text-[var(--foreground)]">{email}</span>. Digite o
+        código, ou clique no link se ele vier no lugar. Olhe também o spam.
       </p>
-    </Moldura>
+      <div>
+        <label htmlFor="criar-codigo" className={rotulo}>
+          Código de verificação
+        </label>
+        <input
+          id="criar-codigo"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          autoFocus
+          maxLength={10}
+          value={codigo}
+          onChange={(e) => setCodigo(e.target.value.replace(/\D/g, ""))}
+          className={`${campo} text-center text-lg tracking-[0.3em]`}
+        />
+      </div>
+      <Erro>{erro}</Erro>
+      {aviso && (
+        <p role="status" className="text-xs text-[var(--success)]">
+          {aviso}
+        </p>
+      )}
+      <button type="submit" disabled={enviando || codigo.length < 6} className={botao}>
+        {enviando ? "Aguarde…" : "Confirmar e entrar"}
+      </button>
+      <div className="flex justify-between">
+        <button
+          type="button"
+          onClick={onVoltar}
+          className="min-h-[40px] text-xs text-[var(--muted)] hover:text-[var(--foreground)]"
+        >
+          Voltar
+        </button>
+        <button
+          type="button"
+          disabled={enviando}
+          onClick={() =>
+            void executar(async () => {
+              await reenviarCodigo(email);
+              setAviso("Código reenviado.");
+            })
+          }
+          className="min-h-[40px] text-xs text-[var(--muted)] hover:text-[var(--foreground)] disabled:opacity-40"
+        >
+          Reenviar código
+        </button>
+      </div>
+    </form>
   );
 }

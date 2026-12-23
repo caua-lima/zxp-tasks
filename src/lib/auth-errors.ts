@@ -42,6 +42,19 @@ const MAPA: { contem: string; texto: string }[] = [
     texto: "A senha nova precisa ser diferente da atual.",
   },
   {
+    contem: "token has expired or is invalid",
+    texto: "Código errado ou vencido. Confira ou peça outro.",
+  },
+  {
+    contem: "error sending confirmation",
+    texto: "O Supabase não conseguiu enviar o e-mail com o código. Espere um pouco e tente de novo.",
+  },
+  {
+    contem: "not authorized",
+    texto:
+      "O Supabase só envia e-mail gratuito para membros da organização. Use o e-mail da sua conta do Supabase ou configure um SMTP próprio.",
+  },
+  {
     contem: "for security purposes",
     texto: "Muitas tentativas seguidas. Espere alguns segundos e tente de novo.",
   },
