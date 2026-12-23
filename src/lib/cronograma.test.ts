@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dividirFila, duracaoPorExtenso, escolherDestaque, naoConcluidos, relogioDoBloco } from "./cronograma";
-import { MAXIMO_DE_FOCOS, tarefasDoDia } from "./hoje";
+import { alternarFoco, MAXIMO_DE_FOCOS, tarefasDoDia } from "./hoje";
 import { visibleTasks } from "./task-utils";
 import { ScheduleBlock, Task } from "./types";
 
@@ -120,4 +120,13 @@ test("Hoje: foco apagado não ocupa vaga; reaberta deixa de contar como feita", 
   const r = tarefasDoDia(tasks, ["A", "B", "sumiu", "B"], DIA);
   assert.deepEqual([r.focos.map((t) => t.id), r.vagas, r.feitas, r.total], [["B"], 2, 0, 1]);
   assert.deepEqual(tarefasDoDia([], [], DIA).total, 0);
+});
+
+test("Hoje: a vaga de um foco apagado volta a ficar livre, e a quarta escolha não entra", () => {
+  const tasks = ["A", "B", "C", "D"].map((id) => tarefa({ id }));
+  const comApagadas = [...tasks, tarefa({ id: "X", deletedAt: as("09:00") }), tarefa({ id: "Y", archivedAt: as("09:00") })];
+  assert.deepEqual(alternarFoco(comApagadas, ["X", "Y", "A"], "B"), ["A", "B"]);
+  assert.deepEqual(alternarFoco(tasks, ["A", "B", "C"], "D"), ["A", "B", "C"]);
+  assert.deepEqual(alternarFoco(tasks, ["A", "B", "C"], "B"), ["A", "C"]);
+  assert.deepEqual(alternarFoco(tasks, [], "sumiu"), []);
 });

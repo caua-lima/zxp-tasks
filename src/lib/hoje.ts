@@ -29,3 +29,14 @@ export function tarefasDoDia(tasks: Task[], focoIds: string[], hoje: string) {
     total: feitas.size + pendentes.size,
   };
 }
+
+/**
+ * Põe ou tira do foco. Só o que ainda existe ocupa vaga: três ids de tarefas
+ * apagadas deixavam o dia "cheio" sem mostrar nenhuma.
+ */
+export function alternarFoco(tasks: Task[], focoIds: string[], id: string): string[] {
+  const vivas = new Set(visibleTasks(tasks).map((t) => t.id));
+  const atuais = [...new Set(focoIds)].filter((x) => vivas.has(x));
+  if (atuais.includes(id)) return atuais.filter((x) => x !== id);
+  return atuais.length >= MAXIMO_DE_FOCOS || !vivas.has(id) ? atuais : [...atuais, id];
+}

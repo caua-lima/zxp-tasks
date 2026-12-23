@@ -24,6 +24,7 @@ import {
   WeeklyReviewNote,
   emptyBoard,
 } from "@/lib/types";
+import { alternarFoco } from "@/lib/hoje";
 import { loadBoard, pushBackup, saveBoard } from "@/lib/storage";
 import { nextTopicColor } from "@/lib/colors";
 import { migrateBoard } from "@/lib/task-migrations";
@@ -710,12 +711,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleFocus = useCallback(
     (id: string) => {
       setBoard((b) => {
-        const current = b.dailyFocus[today] ?? [];
-        const next = current.includes(id)
-          ? current.filter((x) => x !== id)
-          : current.length >= 3
-            ? current
-            : [...current, id];
+        const next = alternarFoco(b.tasks, b.dailyFocus[today] ?? [], id);
         return { ...b, dailyFocus: { ...b.dailyFocus, [today]: next } };
       });
     },
