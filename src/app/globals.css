@@ -49,6 +49,8 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter);
   --font-display: var(--font-sora);
+  /* Texto de apoio nunca fica abaixo de 13px. */
+  --text-xs: 0.8125rem;
 }
 
 body {
@@ -61,6 +63,201 @@ body {
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+
+/* ── Peças ───────────────────────────────────────────────────────────
+   Botão tem fundo visível em repouso; um principal por grupo. Como são
+   utilities com várias propriedades, uma classe solta ao lado (`px-3`,
+   `w-full`) sempre ganha delas. */
+@utility botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms ease;
+  &:hover:not(:disabled) {
+    background: var(--surface3);
+  }
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+  &:is([aria-pressed="true"], [aria-selected="true"], [aria-current]) {
+    background: var(--surface3);
+    border-color: var(--gelo);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@utility botao-primario {
+  background: var(--accent);
+  color: var(--accent-ink);
+  &:hover:not(:disabled) {
+    background: var(--accent-dark);
+  }
+}
+
+@utility botao-perigo {
+  background: var(--danger);
+  color: var(--danger-ink);
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 82%, white);
+  }
+}
+
+/* Ação de apoio ao lado de texto. No toque volta ao tamanho cheio. */
+@utility botao-menor {
+  min-height: 36px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+@utility botao-icone {
+  width: 44px;
+  padding-inline: 0;
+  flex-shrink: 0;
+}
+
+/* Item de menu, lista ou navegação: ocupa a linha e só ganha fundo no uso. */
+@utility item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+  &:hover:not(:disabled) {
+    background: var(--surface);
+    color: var(--foreground);
+  }
+  &:is([aria-current="page"], [aria-selected="true"]) {
+    background: var(--surface3);
+    color: var(--foreground);
+    box-shadow: inset 3px 0 0 var(--gelo);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@utility campo {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--foreground);
+  /* Menos de 16px faz o Safari do celular dar zoom ao focar. */
+  font-size: 1rem;
+  @media (pointer: fine) {
+    font-size: 0.9375rem;
+  }
+  &::placeholder {
+    color: var(--muted);
+  }
+  &:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: -1px;
+    border-color: transparent;
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@utility campo-menor {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  @media (pointer: fine) {
+    font-size: 0.8125rem;
+  }
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+/* Nome do campo, sempre visível em cima dele. */
+@utility rotulo {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+@utility painel {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+@utility titulo-tela {
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+@utility titulo-secao {
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Relógio: algarismos da mesma largura, sem empurrar o vizinho ao passar de hora. */
+@utility relogio {
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* Conclusão: o check entra em 180 ms, uma vez. */
+@keyframes feito {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+.feito {
+  animation: feito 180ms ease-out;
 }
 
 /* Números sempre alinhados — comparar 8 com 12 não pode dançar. */
