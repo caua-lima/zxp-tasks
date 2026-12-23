@@ -44,10 +44,10 @@ export function TopBar({
         <div className="flex min-w-0 items-center gap-2">
           <button
             onClick={onMenuClick}
-            className="-ml-1.5 min-h-[44px] rounded-md p-1.5 text-[var(--muted)] hover:bg-[var(--surface)] md:hidden"
+            className="-ml-1.5 min-h-[44px] shrink-0 rounded-md px-2 text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface)] md:hidden"
             aria-label="Abrir menu"
           >
-            ☰
+            ☰ Menu
           </button>
           {/* No celular a barra lateral fica escondida, e com ela sumia a
               única marca da tela. Aqui a logo aparece só no mobile — no
