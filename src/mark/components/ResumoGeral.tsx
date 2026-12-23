@@ -61,7 +61,7 @@ export function ResumoGeral({ marcos, agora }: { marcos: Entrada[]; agora: numbe
           >
             {valor}
           </p>
-          <p className="mt-1 text-[10px] font-semibold tracking-[0.1em] text-apagado uppercase">
+          <p className="mt-1 text-[13px] text-apagado">
             {rotulo}
           </p>
         </div>

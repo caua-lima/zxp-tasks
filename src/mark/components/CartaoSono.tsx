@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Brilho, Icone } from "@/mark/components/ui";
+import { Icone } from "@/mark/components/ui";
 import { formatarDuracao, type ResumoSono } from "@/mark/lib/sono";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 /**
  * Atalho para o sono dentro de Marcos — o sono NÃO ganha aba própria. Mostra só
@@ -20,7 +21,6 @@ export function CartaoSono({
       href="/sono"
       className="cartao relative mb-4 flex items-center gap-3.5 overflow-hidden p-4 transition-colors active:bg-white/[0.04]"
     >
-      <Brilho className="-top-16 -left-10 size-44" />
       <Icone>🌙</Icone>
       <div className="relative min-w-0 flex-1">
         <p className="text-[15px] font-semibold text-tinta">Sono</p>
@@ -33,7 +33,7 @@ export function CartaoSono({
         </p>
       </div>
       <span className="relative text-fantasma" aria-hidden>
-        ›
+        <Traco nome="proximo" tamanho={18} />
       </span>
     </Link>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icone as Traco } from "@/components/ui/Icone";
 import { prisma } from "@/mark/lib/db";
 import { exigirSessao } from "@/mark/lib/auth";
 import { CartaoMarco } from "@/mark/components/CartaoMarco";
@@ -49,17 +50,19 @@ export default async function PaginaMarcos() {
         <div className="flex shrink-0 items-center gap-2">
           <Link
             href="/conquistas"
-            className="flex size-11 items-center justify-center rounded-full border border-borda bg-white/[0.04] text-lg active:bg-white/[0.08]"
+            className="botao botao-icone"
             aria-label="Conquistas"
+            title="Conquistas"
           >
-            🏆
+            <Traco nome="metas" />
           </Link>
           <Link
             href="/marcos/novo"
-            className="flex size-11 items-center justify-center rounded-full bg-brand text-2xl font-light text-brand-ink shadow-lg shadow-brand/20 active:bg-brand-escuro"
+            className="botao botao-primario botao-icone"
             aria-label="Novo marco"
+          title="Novo marco"
           >
-            +
+            <Traco nome="adicionar" />
           </Link>
         </div>
       </header>
@@ -98,7 +101,7 @@ export default async function PaginaMarcos() {
 
       {tratamentos.length > 0 && (
         <section className="mt-5" aria-label="Tratamentos">
-          <h2 className="mb-3 text-[12px] font-semibold tracking-[0.12em] text-apagado uppercase">Tratamentos</h2>
+          <h2 className="titulo-secao mb-3">Tratamentos</h2>
           <div className="space-y-3">
             {tratamentos.map((t) => (
               <CartaoTratamento key={t.id} t={t} hoje={hoje} />
@@ -110,9 +113,9 @@ export default async function PaginaMarcos() {
       {marcos.length > 0 && (
         <Link
           href="/ajuda?sos=1"
-          className="mt-5 flex items-center justify-center gap-2 rounded-2xl border border-perigo/25 bg-perigo/[0.08] py-4 text-[15px] font-semibold text-perigo transition-colors active:bg-perigo/20"
+          className="botao mt-5 min-h-14 w-full border-perigo/50 text-[15px] text-perigo"
         >
-          <span className="text-lg">🆘</span>
+          <Traco nome="ajuda" />
           Estou com vontade agora
         </Link>
       )}
