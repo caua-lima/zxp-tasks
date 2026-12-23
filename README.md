@@ -68,6 +68,24 @@ Sem as variáveis, o resto do app funciona e essas telas dizem o que falta.
 Os testes que usam banco só rodam com `ZXP_TESTE_DB=1`; aponte `DATABASE_URL`
 para um Postgres local e descartável, nunca para o de produção.
 
+### União com o ZXP Market
+
+O dono pode unir UM projeto à aba de Tarefas do ZXP Market (botão "Unir com as
+tarefas do ZXP Market", dentro do projeto). A partir daí as tarefas desse projeto
+e as que estão atribuídas a ele no Market são a mesma lista: título, descrição,
+status, prioridade, prazo e exclusão andam nos dois sentidos. As tarefas do resto
+do time nunca vêm para cá.
+
+- Mudou aqui: vai em ~2 segundos. Mudou lá: chega ao voltar para o app, ou em até
+  5 minutos com ele aberto.
+- Excluir aqui apaga lá só o que o próprio dono criou. O que outra pessoa pediu sai
+  só daqui.
+- Checklist, recorrência, metas e tempo ficam só aqui.
+
+Na Vercel deste app: `ZXP_MARKET_URL` e `ZXP_PONTE_SEGREDO`. Na do ZXP Market: o
+mesmo `ZXP_PONTE_SEGREDO` e `ZXP_PONTE_EMAIL` (o login do dono lá). As regras ficam
+em `src/lib/ponte-market.ts`; do outro lado, em `lib/ponte-tasks-run.ts`.
+
 ## Comandos
 
 | Comando | O que faz |
