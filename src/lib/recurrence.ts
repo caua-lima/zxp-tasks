@@ -71,6 +71,9 @@ export function createRecurringTask(
     // A nova ocorrência ainda não gerou a dela — sem isso, a corrente pararia
     // na segunda repetição.
     recurrenceSpawned: false,
+    // É outra tarefa: herdar a ligação faria a ponte procurar no Market um id
+    // que nunca existiu lá e mandar a ocorrência nova pra lixeira.
+    market: undefined,
     checklist: task.checklist.map((item) => ({ ...item, completed: false })),
     createdAt: now,
     updatedAt: now,

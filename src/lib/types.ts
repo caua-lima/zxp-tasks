@@ -22,6 +22,18 @@ export interface Recurrence {
   weekdays?: number[];
 }
 
+/**
+ * Os campos que existem dos dois lados da união com o ZXP Market, já no
+ * vocabulário DAQUI (a tradução de prioridade acontece só na hora de enviar).
+ */
+export interface EspelhoMarket {
+  title: string;
+  description: string;
+  status: TaskStatus;
+  priority: TaskPriority;
+  dueDate: string | null;
+}
+
 export interface Task {
   id: string;
   /**
@@ -84,6 +96,15 @@ export interface Task {
    */
   recurrenceSpawned?: boolean;
 
+  /**
+   * Ligação com a tarefa de mesmo id no ZXP Market: como os dois lados estavam
+   * na última vez que ficaram iguais. É o que distingue "mudei aqui" de "mudou
+   * lá". `"fora"` = lá esse id é de outra pessoa; a tarefa fica só aqui.
+   * `"saiu"` = foi apagada lá ou passada pra outra pessoa, e por isso está na
+   * lixeira: se voltar pra mim no Market, sai da lixeira sozinha.
+   */
+  market?: EspelhoMarket | "fora" | "saiu";
+
   createdAt: string;
   updatedAt: string;
   archivedAt?: string | null;
@@ -114,6 +135,12 @@ export interface Topic {
    * seção "Outros" — nada some, só fica sem pasta por cima.
    */
   groupId?: string;
+  /**
+   * Presente = este projeto é espelhado no ZXP Market (só um pode ser).
+   * `ignorar` são tarefas pedidas por outra pessoa lá que foram tiradas daqui:
+   * continuam no Market e não devem voltar sozinhas.
+   */
+  market?: { ignorar: string[] };
   createdAt: string;
   archivedAt?: string | null;
   /**

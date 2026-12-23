@@ -78,6 +78,29 @@ function migrateRecurrence(v: unknown): Recurrence | undefined {
   };
 }
 
+/** Espelho pela metade não serve de referência: sem todos os campos, descarta. */
+function migrateEspelho(v: unknown): Task["market"] {
+  if (v === "fora" || v === "saiu") return v;
+  if (!v || typeof v !== "object") return undefined;
+  const r = v as Record<string, unknown>;
+  const title = asString(r.title);
+  if (
+    !title ||
+    typeof r.description !== "string" ||
+    !VALID_STATUSES.includes(r.status as TaskStatus) ||
+    !VALID_PRIORITIES.includes(r.priority as TaskPriority)
+  ) {
+    return undefined;
+  }
+  return {
+    title,
+    description: r.description,
+    status: r.status as TaskStatus,
+    priority: r.priority as TaskPriority,
+    dueDate: asString(r.dueDate) ?? null,
+  };
+}
+
 function migrateTask(raw: unknown): Task | null {
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
@@ -147,6 +170,7 @@ function migrateTask(raw: unknown): Task | null {
     checklist: migrateChecklist(r.checklist),
     recurrence: migrateRecurrence(r.recurrence) ?? undefined,
     recurrenceSpawned: r.recurrenceSpawned === true,
+    market: migrateEspelho(r.market),
     createdAt,
     updatedAt,
     archivedAt: asString(r.archivedAt) ?? undefined,
@@ -182,6 +206,10 @@ function migrateTopic(raw: unknown): Topic | null {
         ? Math.round(r.autoCompleteMinutes)
         : undefined,
     groupId: asString(r.groupId),
+    market:
+      r.market && typeof r.market === "object"
+        ? { ignorar: migrateTags((r.market as Record<string, unknown>).ignorar) }
+        : undefined,
     createdAt: asString(r.createdAt) ?? SAFE_FALLBACK_DATE,
     archivedAt: asString(r.archivedAt) ?? undefined,
     deletedAt: asString(r.deletedAt) ?? undefined,
