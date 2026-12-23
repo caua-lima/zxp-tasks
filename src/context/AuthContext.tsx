@@ -5,6 +5,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { desativarPushDesteAparelho } from "@/lib/push";
 import { fecharSessaoDosMarcos } from "@/lib/marcos-sessao";
+import { ehDono } from "@/lib/acessos";
 import { COMECAR_ZERADO } from "@/lib/quadro-inicial";
 
 /**
@@ -34,6 +35,21 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * O login guardado no aparelho é uma foto de quando a pessoa entrou. Virar dono
+ * (`supabase/dono.sql`) depois disso não aparecia no menu até sair e entrar de
+ * novo. Só renova a sessão quando o papel de fato mudou.
+ */
+async function atualizarSePapelMudou(guardado: User | null) {
+  if (!supabase || !guardado) return;
+  try {
+    const { data } = await supabase.auth.getUser();
+    if (data.user && ehDono(data.user) !== ehDono(guardado)) await supabase.auth.refreshSession();
+  } catch {
+    // Sem rede: segue com o que já sabia.
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(supabaseConfigured);
@@ -60,6 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .then(({ data }) => {
         respondeu = true;
         setUser(data.session?.user ?? null);
+        void atualizarSePapelMudou(data.session?.user ?? null);
       })
       .catch(() => {
         respondeu = true;
