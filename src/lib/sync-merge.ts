@@ -250,6 +250,19 @@ function conflitoDeProgramacao(temBase: boolean) {
   });
 }
 
+const quantos = (b: Board) => b.topics.length + b.tasks.length + b.schedule.length + (b.metas?.length ?? 0);
+
+/**
+ * Um dos lados está sem NADA e a base não estava: é armazenamento perdido ou
+ * leitura ruim, não alguém que apagou tudo. Sem base a mescla só soma, então o
+ * lado cheio sobrevive em vez de ser esvaziado junto.
+ *
+ * A nuvem vazia exige uma base com mais conteúdo: quem tinha um projeto só e o
+ * apagou no celular espera que ele suma do computador também.
+ */
+const sumiuInteiro = (local: Board, remoto: Board, base: Board) =>
+  (quantos(local) === 0 && quantos(base) > 0) || (quantos(remoto) === 0 && quantos(base) >= 5);
+
 /**
  * Une o quadro deste aparelho com o da nuvem.
  *
@@ -257,7 +270,8 @@ function conflitoDeProgramacao(temBase: boolean) {
  * que permite distinguir "eu mudei isto" de "isto só está velho aqui". Sem
  * ela (`null`), tudo que difere é tratado como conflito e a nuvem vence.
  */
-export function sincronizarQuadros(local: Board, base: Board | null, remoto: Board): Board {
+export function sincronizarQuadros(local: Board, baseConhecida: Board | null, remoto: Board): Board {
+  const base = baseConhecida && sumiuInteiro(local, remoto, baseConhecida) ? null : baseConhecida;
   const temBase = base !== null;
   const padrao = <T,>(l: T, r: T) => escolher(l, r, temBase);
   const porId = <T extends { id: string }>(x: T) => x.id;
