@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Botao, Brilho, Icone } from "@/mark/components/ui";
+import { Botao, Icone } from "@/mark/components/ui";
 import { desativarPushDesteAparelho, registrarAparelho } from "@/lib/push";
 
 /* ------------------------------ utilidades ------------------------------ */
@@ -170,7 +170,6 @@ export function CartaoNotificacoes() {
 
   return (
     <div className="cartao relative overflow-hidden p-5">
-      {estado === "ligado" && <Brilho className="-top-20 -right-12 size-52" />}
 
       <div className="relative flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
@@ -193,7 +192,7 @@ export function CartaoNotificacoes() {
           <ol className="mt-3 space-y-2">
             {PASSOS_IOS.map((passo, i) => (
               <li key={passo} className="flex gap-3 text-[13.5px] text-suave">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[11px] font-semibold text-brand">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-brand/15 text-[12px] font-semibold text-brand">
                   {i + 1}
                 </span>
                 {passo}
@@ -252,7 +251,7 @@ export function BannerNotificacoes() {
     return (
       <Link
         href="/perfil"
-        className="surge mb-4 flex items-center gap-3 rounded-2xl border border-brand/25 bg-brand/[0.07] px-4 py-3.5 shadow-lg shadow-brand/10 transition-colors active:bg-brand/15"
+        className="surge mb-4 flex items-center gap-3 rounded-2xl border border-brand/25 bg-brand/[0.07] px-4 py-3.5 transition-colors active:bg-brand/15"
       >
         <span className="text-xl">📲</span>
         <span className="min-w-0 flex-1">
@@ -268,7 +267,7 @@ export function BannerNotificacoes() {
   }
 
   return (
-    <div className="surge mb-4 flex items-center gap-3 rounded-2xl border border-brand/25 bg-brand/[0.07] px-4 py-3 shadow-lg shadow-brand/10">
+    <div className="surge mb-4 flex items-center gap-3 rounded-2xl border border-brand/25 bg-brand/[0.07] px-4 py-3">
       <span className="text-xl">🔔</span>
       <span className="min-w-0 flex-1 text-[13.5px] text-brand">
         Ative as notificações para receber cada marco.
@@ -276,7 +275,7 @@ export function BannerNotificacoes() {
       <button
         onClick={ativar}
         disabled={ocupado}
-        className="shrink-0 rounded-full bg-brand px-4 py-2 text-[13px] font-semibold text-brand-ink transition-colors active:bg-brand-escuro disabled:opacity-50"
+        className="botao botao-primario shrink-0"
       >
         {ocupado ? "..." : "Ativar"}
       </button>
@@ -295,7 +294,7 @@ function Selo({ estado }: { estado: EstadoPush }) {
   };
   const { texto, cor } = mapa[estado];
   return (
-    <span className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${cor}`}>
+    <span className={`shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold ${cor}`}>
       {texto}
     </span>
   );
