@@ -307,10 +307,11 @@ body {
 
 /* Só dentro dos marcos: mudar isto no :root mexeria em todo o resto do app. */
 .marcos {
+  /* Controles e blocos internos no mesmo raio dos botões do app. */
+  --radius-2xl: 12px;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
-  --sombra-sm: 0 2px 8px rgba(3, 8, 18, 0.45);
 }
 .marcos :is(h1, h2, h3, .numeros) {
   font-family: var(--font-sora), system-ui, sans-serif;
@@ -359,11 +360,9 @@ body {
 }
 
 @utility cartao {
-  background: color-mix(in srgb, var(--color-superficie) 92%, transparent);
+  background: var(--color-superficie);
   border: 1px solid var(--color-borda);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--sombra-sm);
-  backdrop-filter: blur(12px);
+  border-radius: 18px;
 }
 
 @utility numeros {
