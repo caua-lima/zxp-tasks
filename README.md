@@ -53,6 +53,21 @@ versão tem diferenças do Next.js "de sempre", documentadas em
    `supabase/dono.sql` com o seu e-mail — só a conta marcada ali vê e usa a tela.
 5. `npm run dev` e abra `http://localhost:3000`.
 
+### Marcos, contagem, sono e ajuda
+
+Vieram do ZXP Mark e vivem em `src/mark`, `src/app/(mark)` e `src/app/api/mark`.
+Usam um Postgres próprio (Prisma), separado do quadro. O login é o mesmo:
+`/api/mark/sessao` confere o token do Supabase e abre a sessão dessas telas. O
+dono do app (`supabase/dono.sql`) usa a conta de administrador que já existia
+no ZXP Mark; as demais começam vazias.
+
+Na Vercel: `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET` e as chaves VAPID. Para
+os avisos saírem na hora, rode `supabase/marcos-cron.sql` com o `CRON_SECRET`.
+Sem as variáveis, o resto do app funciona e essas telas dizem o que falta.
+
+Os testes que usam banco só rodam com `ZXP_TESTE_DB=1`; aponte `DATABASE_URL`
+para um Postgres local e descartável, nunca para o de produção.
+
 ## Comandos
 
 | Comando | O que faz |

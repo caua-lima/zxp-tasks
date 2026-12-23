@@ -86,3 +86,267 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ── Marcos (vieram do ZXP Mark) ─────────────────────────────────────
+   As telas de marcos usam estes nomes. Todos apontam pros tokens acima: a cor
+   de assinatura aqui é o azul do Tasks, não o magenta de lá. */
+@theme static {
+  --color-fundo: var(--onyx);
+  --color-superficie: var(--onyx-2);
+  --color-elevado: var(--onyx-3);
+  --color-alt: #1c1c1a;
+  --color-borda: var(--border);
+  --color-borda-forte: #3d3d37;
+
+  --color-tinta: var(--ivory);
+  --color-suave: #a8a49a;
+  --color-apagado: #8d897f;
+  --color-fantasma: #7a766c;
+
+  --color-brand: var(--accent);
+  --color-brand-escuro: var(--accent-dark);
+  --color-brand-ink: var(--accent-ink);
+
+  --color-sucesso: var(--status-done);
+  --color-perigo: #ff6b6b;
+  --color-info: #4ea1ff;
+}
+
+/* Só dentro dos marcos: mudar isto no :root mexeria em todo o resto do app. */
+.marcos {
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --sombra-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+.marcos :is(h1, h2, h3, .numeros) {
+  font-family: var(--font-sora), system-ui, sans-serif;
+}
+.marcos :is(h1, h2, h3) {
+  letter-spacing: -0.015em;
+}
+.marcos :is(input, textarea, select) {
+  /* < 16px faz o Safari dar zoom ao focar */
+  font-size: 16px;
+}
+.marcos :focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* Área segura do aparelho.
+   O app roda com viewport-fit=cover e barra de status translúcida, então o
+   conteúdo vai por baixo do relógio e do indicador de início. Estas
+   utilities JÁ SOMAM o respiro desejado: usar `area-topo pt-5` junto não
+   funciona, porque as duas escrevem padding-top e uma anula a outra. */
+
+/* topo do app, dentro das abas */
+@utility topo-app {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.25rem);
+}
+
+/* base do app: precisa limpar a tab bar fixa MAIS o indicador de início */
+@utility base-app {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 7rem);
+}
+
+/* topo das telas de tela cheia (entrar, criar conta, offline) */
+@utility topo-tela {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 3rem);
+}
+
+@utility base-tela {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 3rem);
+}
+
+/* barra de escrita do chat, colada acima da tab bar */
+@utility base-barra {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.75rem);
+}
+
+/* a tab bar não tem outro padding-bottom, então não há conflito aqui */
+@utility area-baixo {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.25rem);
+}
+
+@utility cartao {
+  background: color-mix(in srgb, var(--color-superficie) 92%, transparent);
+  border: 1px solid var(--color-borda);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--sombra-sm);
+  backdrop-filter: blur(12px);
+}
+
+@utility numeros {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  letter-spacing: -0.02em;
+}
+
+/* Assinatura da marca: "ZXP SOLUTIONS" em marfim, espaçado. */
+@utility assinatura {
+  font-family: var(--font-display);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+
+@keyframes surge {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.surge {
+  animation: surge 0.28s ease-out both;
+}
+
+@keyframes pulso {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.pulso {
+  animation: pulso 1.6s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------------ */
+/* Movimento e animações da trilha (o foco por teclado já é :focus-visible)  */
+/* ------------------------------------------------------------------------ */
+
+/* Trilha: a etapa que é o próximo alvo respira, discretamente. */
+@keyframes alvo-respira {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-brand) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--color-brand) 0%, transparent);
+  }
+}
+.alvo-respira {
+  animation: alvo-respira 2.4s ease-out infinite;
+}
+
+/* Trilha: a barra de avanço cresce até onde está, em vez de aparecer pronta. */
+@keyframes avanco {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+.avanco {
+  transform-origin: left;
+  animation: avanco 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Etapa recém-desbloqueada: um pequeno "pop". */
+@keyframes desbloqueia {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.desbloqueia {
+  animation: desbloqueia 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+/* Celebração grande: halo que abre e faíscas curtas que sobem. Sem confete. */
+@keyframes halo {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+.halo {
+  animation: halo 0.7s ease-out both;
+}
+
+@keyframes faisca {
+  0% {
+    transform: translate(0, 0) scale(0.4);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy)) scale(1);
+    opacity: 0;
+  }
+}
+.faisca {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--color-brand);
+  animation: faisca 1.3s ease-out both;
+}
+
+/* Aviso discreto no topo: entra e sai sozinho. */
+@keyframes aviso-topo {
+  0% {
+    transform: translateY(-14px);
+    opacity: 0;
+  }
+  10%,
+  88% {
+    transform: none;
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-8px);
+    opacity: 0;
+  }
+}
+.aviso-topo {
+  animation: aviso-topo 6s ease-in-out both;
+}
+
+/*
+ * Exceção ao "pular para o estado final": o aviso do topo TERMINA invisível,
+ * então sem animação ele nunca apareceria. Para movimento reduzido ele fica
+ * parado e visível; quem o fecha é o temporizador do componente.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .aviso-topo {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Rolagem horizontal sem a barra grossa (a trilha continua rolável por toque/teclado). */
+.sem-barra {
+  scrollbar-width: none;
+}
+.sem-barra::-webkit-scrollbar {
+  display: none;
+}

@@ -141,7 +141,7 @@ export function AcessosView() {
       {excluindo && (
         <ConfirmDialog
           title="Excluir acesso"
-          message={`Excluir ${excluindo.email}? As tarefas, metas e o cronograma dessa conta são apagados junto, e não dá para desfazer.`}
+          message={`Excluir ${excluindo.email}? As tarefas, metas, marcos e o cronograma dessa conta são apagados junto, e não dá para desfazer.`}
           confirmLabel="Excluir de vez"
           danger
           onConfirm={() => void excluir(excluindo)}

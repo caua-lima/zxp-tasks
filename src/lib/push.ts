@@ -112,6 +112,18 @@ export async function registrarAparelho(): Promise<boolean> {
       },
       { onConflict: "endpoint" }
     );
+    // Os avisos de marcos saem de outra lista de aparelhos. Falhar aqui (marcos
+    // não configurados) não desfaz o registro acima.
+    await fetch("/api/mark/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        endpoint: sub.endpoint,
+        keys: bruto.keys,
+        agente: navigator.userAgent.slice(0, 400),
+        silencioso: true,
+      }),
+    }).catch(() => null);
     return !error;
   } catch {
     return false;
@@ -139,6 +151,11 @@ export async function desativarPushDesteAparelho(): Promise<void> {
     if (supabase) {
       await supabase.from(TABELA).delete().eq("endpoint", sub.endpoint);
     }
+    await fetch("/api/mark/push", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endpoint: sub.endpoint }),
+    }).catch(() => null);
     await sub.unsubscribe();
   } catch {
     // Sair da conta não pode travar por causa disso — pior um aparelho que

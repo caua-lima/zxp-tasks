@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useApp } from "@/context/AppContext";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { ehDono } from "@/lib/acessos";
 import { ZxpMark } from "./ZxpMark";
@@ -74,10 +76,19 @@ const EXTRA_VIEWS: { key: ViewKey; label: string }[] = [
 
 const VIEWS_DO_DONO: typeof VIEWS = [...VIEWS, { key: "acessos", label: "Gerenciar acessos" }];
 
+/** Telas com endereço próprio (vieram do ZXP Mark). */
+const ROTAS = [
+  { href: "/marcos", label: "Marcos" },
+  { href: "/contagem", label: "Contagem" },
+  { href: "/sono", label: "Sono" },
+  { href: "/ajuda", label: "Ajuda" },
+];
+
 interface SidebarProps {
   selectedTopicId: string | null;
   onSelectTopic: (id: string | null) => void;
-  view: ViewKey;
+  /** `null` nas telas de marcos, que têm endereço próprio. */
+  view: ViewKey | null;
   onChangeView: (view: ViewKey) => void;
   open: boolean;
   onClose: () => void;
@@ -322,6 +333,7 @@ export function Sidebar({
     syncStatus,
   } = useApp();
   const { user, syncAvailable } = useAuth();
+  const caminho = usePathname();
   const { showToast } = useToast();
   const [newTopic, setNewTopic] = useState("");
   // "Trabalho" deixou de ser uma vertente à parte — vira só mais um projeto
@@ -476,6 +488,25 @@ export function Sidebar({
               {v.label}
             </button>
           ))}
+
+          {ROTAS.map((r) => {
+            const ativa = caminho === r.href || caminho.startsWith(`${r.href}/`);
+            return (
+              <Link
+                key={r.href}
+                href={r.href}
+                onClick={onClose}
+                aria-current={ativa ? "page" : undefined}
+                className={`flex min-h-[40px] w-full items-center rounded-md px-2.5 text-sm font-medium transition ${
+                  ativa
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                    : "text-[var(--muted)] hover:bg-[var(--surface)]"
+                }`}
+              >
+                {r.label}
+              </Link>
+            );
+          })}
 
           <button
             onClick={() => setShowExtras((v) => !v)}

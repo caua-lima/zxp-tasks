@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, ReactNode } from "react
 import type { User } from "@supabase/supabase-js";
 import { supabase, supabaseConfigured } from "@/lib/supabase";
 import { desativarPushDesteAparelho } from "@/lib/push";
+import { fecharSessaoDosMarcos } from "@/lib/marcos-sessao";
 import { COMECAR_ZERADO } from "@/lib/quadro-inicial";
 
 /**
@@ -140,6 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Enquanto ainda autenticado: apagar a própria inscrição de push
     // depende disso — depois do signOut, o RLS não deixaria mais.
     await desativarPushDesteAparelho();
+    await fecharSessaoDosMarcos();
     await supabase.auth.signOut();
   }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { AppProvider, useApp } from "@/context/AppContext";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { Sidebar, ViewKey } from "@/components/Sidebar";
@@ -13,6 +14,7 @@ import { WeeklyReview } from "@/components/review/WeeklyReview";
 import { RelatorioView } from "@/components/report/RelatorioView";
 import { MetasView } from "@/components/metas/MetasView";
 import { AcessosView } from "@/components/acessos/AcessosView";
+import { ConexaoMarcos } from "@/components/marcos/ConexaoMarcos";
 import { ProjectView } from "@/components/projects/ProjectView";
 import { TaskModal } from "@/components/TaskModal";
 import { DataPanel } from "@/components/shared/DataPanel";
@@ -62,11 +64,31 @@ function AvisoDeArmazenamento({
   );
 }
 
+/**
+ * As telas de marcos têm endereço próprio e voltam pra cá dizendo o que abrir
+ * (`/?tela=metas`, `/?projeto=<id>`). Só roda no navegador: quem renderiza isto
+ * é a porta de entrada, depois do login.
+ */
+function destinoDaUrl(): { tela: ViewKey; projeto: string | null } {
+  const q = new URLSearchParams(window.location.search);
+  const projeto = q.get("projeto");
+  if (projeto) return { tela: "project", projeto };
+  const telas: ViewKey[] = ["schedule", "goals", "metas", "today", "report", "mindmap", "review", "acessos"];
+  return { tela: telas.find((t) => t === q.get("tela")) ?? "schedule", projeto: null };
+}
+
 function HomeInner() {
+  const router = useRouter();
   const { topics, tasks, ready, setTaskStatus, getLastOpenedTaskId, storageError } = useApp();
   const { showToast } = useToast();
-  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(null);
-  const [view, setView] = useState<ViewKey>("schedule");
+  const [selectedTopicId, setSelectedTopicId] = useState<string | null>(() => destinoDaUrl().projeto);
+  const [view, setView] = useState<ViewKey>(() => destinoDaUrl().tela);
+
+  // Lido o destino, a URL volta a ser "/": recarregar não pode prender na tela antiga.
+  useEffect(() => {
+    if (window.location.search) window.history.replaceState(null, "", "/");
+  }, []);
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [filters, setFilters] = useState<TaskFilters>({});
   const [sortKey, setSortKey] = useState<SortKey>("priority");
@@ -186,6 +208,10 @@ function HomeInner() {
         hint: "G L",
         run: () => setView("report"),
       },
+      { id: "marcos", label: "Ir para Marcos", run: () => router.push("/marcos") },
+      { id: "contagem", label: "Ir para Contagem", run: () => router.push("/contagem") },
+      { id: "sono", label: "Ir para Sono", run: () => router.push("/sono") },
+      { id: "sos", label: "Estou com vontade agora", run: () => router.push("/ajuda?sos=1") },
       { id: "data", label: "Abrir dados e backup", run: () => setDataOpen(true) },
       {
         id: "account",
@@ -213,7 +239,7 @@ function HomeInner() {
           },
         })),
     ],
-    [openNewTask, topics, user]
+    [openNewTask, router, topics, user]
   );
 
   if (!ready) return null;
@@ -227,6 +253,7 @@ function HomeInner() {
 
   return (
     <div className="flex h-dvh w-full">
+      <ConexaoMarcos />
       <Sidebar
         selectedTopicId={selectedTopicId}
         onSelectTopic={(id) => {

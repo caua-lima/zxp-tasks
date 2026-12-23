@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { Acesso, ehDono, lerId, validarEdicao, validarNovoAcesso } from "@/lib/acessos";
 import { COMECAR_ZERADO } from "@/lib/quadro-inicial";
+import { prisma } from "@/mark/lib/db";
+import { apagarDadosDaConta, marcosConfigurados } from "@/mark/lib/vinculo";
 
 /**
  * Gerenciar acessos: listar, criar, editar e excluir contas.
@@ -102,6 +104,17 @@ export async function DELETE(request: Request) {
   if (!id) return falha("Acesso inválido.", 400);
   // Excluir a si mesmo trancaria o dono pra fora e levaria o quadro junto.
   if (id === acesso.meuId) return falha("Você não pode excluir o próprio acesso.", 400);
+
+  // Marcos primeiro: se falhar, a conta continua e dá pra tentar de novo. Na
+  // ordem inversa sobraria histórico de saúde sem dono e sem como apagar.
+  if (marcosConfigurados()) {
+    try {
+      await apagarDadosDaConta(prisma, id);
+    } catch (e) {
+      console.error("[acessos] marcos", e);
+      return falha("Não consegui apagar os marcos dessa conta. Tente de novo.", 502);
+    }
+  }
 
   const { error } = await acesso.admin.auth.admin.deleteUser(id);
   if (error) return falha(error.message, 400);
