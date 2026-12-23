@@ -21,7 +21,10 @@ type CamposMarket = Omit<EspelhoMarket, "priority"> & { priority: PrioridadeMark
 
 export interface CorpoDaPonte {
   enviar: { id: string; nova: boolean; campos: Partial<CamposMarket> }[];
+  /** Foram pra lixeira: somem de lá, tenha quem for criado. */
   excluir: string[];
+  /** Foram pra outro projeto: só saem de lá as que eu mesmo criei. */
+  retirar: string[];
   conferir: string[];
 }
 
@@ -62,10 +65,17 @@ export function projetoEspelhado(board: Board): Topic | undefined {
   return board.topics.find((t) => t.market && !t.deletedAt);
 }
 
-/** Liga (ou desliga) o espelho num projeto. Só um por vez: o Market tem UMA lista de tarefas. */
+/**
+ * Liga (ou desliga) o espelho num projeto. Só um por vez: o Market tem UMA lista de
+ * tarefas. Trocar de projeto solta as do anterior, sem apagar nada lá: senão a
+ * lixeira de um projeto excluído levaria junto as tarefas do time.
+ */
 export function espelharProjeto(board: Board, topicId: string, ligado: boolean): Board {
   return {
     ...board,
+    tasks: ligado
+      ? board.tasks.map((t) => (ligada(t) && !taskBelongsToTopic(t, topicId) ? { ...t, market: undefined } : t))
+      : board.tasks,
     topics: board.topics.map((t) =>
       t.id === topicId
         ? { ...t, market: ligado ? t.market ?? { ignorar: [] } : undefined }
@@ -117,7 +127,12 @@ export function montarPedido(
   if (!topico) return null;
   const agora = opcoes.agora ?? Date.now();
 
-  const corpo: CorpoDaPonte = { enviar: [], excluir: [], conferir: [] };
+  const corpo: CorpoDaPonte = {
+    enviar: [],
+    excluir: (topico.market?.excluir ?? []).slice(0, POR_LISTA),
+    retirar: [],
+    conferir: [],
+  };
   const noEnvio = new Map<string, EspelhoMarket>();
 
   for (const t of board.tasks) {
@@ -126,8 +141,8 @@ export function montarPedido(
     const campos = comparavel(t);
 
     if (!daqui) {
-      // Foi pra lixeira ou pra outro projeto: sai de lá também.
-      if (ligada(t) && corpo.excluir.length < POR_LISTA) corpo.excluir.push(t.id);
+      const lista = t.deletedAt ? corpo.excluir : corpo.retirar;
+      if (ligada(t) && lista.length < POR_LISTA) lista.push(t.id);
       continue;
     }
     // Sem título o Market recusaria o pedido inteiro; vai quando tiver um.
@@ -158,8 +173,28 @@ export function montarPedido(
 /** Muda só quando há algo novo a enviar — é o gatilho do envio. Vazio = em dia. */
 export function chaveDePendencias(board: Board): string {
   const corpo = montarPedido(board)?.corpo;
-  if (!corpo || (corpo.enviar.length === 0 && corpo.excluir.length === 0)) return "";
-  return JSON.stringify([corpo.enviar, corpo.excluir]);
+  if (!corpo || corpo.enviar.length + corpo.excluir.length + corpo.retirar.length === 0) return "";
+  return JSON.stringify([corpo.enviar, corpo.excluir, corpo.retirar]);
+}
+
+/**
+ * Apaga tarefas de vez. A que o Market ainda não sabe que foi pra lixeira deixa
+ * um recado no projeto: sem ele, ela voltaria de lá na próxima consulta.
+ */
+export function apagarDeVez(board: Board, sai: (t: Task) => boolean): Board {
+  const pendentes = board.tasks.filter((t) => sai(t) && ligada(t)).map((t) => t.id);
+  const topico = pendentes.length > 0 ? projetoEspelhado(board) : undefined;
+  return {
+    ...board,
+    tasks: board.tasks.filter((t) => !sai(t)),
+    topics: topico
+      ? board.topics.map((t) =>
+          t.id === topico.id && t.market
+            ? { ...t, market: { ...t.market, excluir: [...new Set([...(t.market.excluir ?? []), ...pendentes])] } }
+            : t
+        )
+      : board.topics,
+  };
 }
 
 /** Resposta fora do formato não encosta no quadro. */
@@ -197,22 +232,24 @@ export function aplicarResposta(
 
   const doMarket = new Map(resposta.tarefas.map(({ id, ...campos }) => [id, campos]));
   const ausentes = new Set(resposta.ausentes);
-  const excluidas = new Set(pedido.corpo.excluir);
+  const excluidas = new Set([...pedido.corpo.excluir, ...pedido.corpo.retirar]);
   const novas = new Set(pedido.corpo.enviar.filter((e) => e.nova).map((e) => e.id));
   const ignorar = new Set(topico.market.ignorar);
   const concluir: string[] = [];
+  const antesIgnorar = topico.market.ignorar;
+  const antesExcluir = topico.market.excluir ?? [];
 
   let tasks = board.tasks.map((original): Task => {
     let t = original;
     const la = doMarket.get(t.id);
     if (excluidas.has(t.id)) {
-      // Continua lá mesmo depois do pedido: quem criou foi outra pessoa.
+      // Saiu do projeto e continua lá: quem criou foi outra pessoa.
       if (la) ignorar.add(t.id);
       // Se não sobrou nada meu lá e um dia me passarem de novo, ela reaparece.
       return { ...t, market: la ? undefined : "saiu" };
     }
-    // Tinha saído de mim no Market e voltou: sai da lixeira.
-    if (la && t.market === "saiu" && t.deletedAt) t = { ...t, deletedAt: undefined, updatedAt: nowIso };
+    // Lá era de outra pessoa e me passaram (de novo): sai da lixeira.
+    if (la && typeof t.market === "string" && t.deletedAt) t = { ...t, deletedAt: undefined, updatedAt: nowIso };
     const noEnvio = pedido.noEnvio.get(t.id);
     if (t.deletedAt || !taskBelongsToTopic(t, topico.id)) {
       // Saiu daqui DURANTE o envio, e já chegou lá: guarda a ligação, que é o
@@ -257,8 +294,9 @@ export function aplicarResposta(
   // As que nasceram no Market. Já existir aqui — em outro projeto, na lixeira —
   // quer dizer que a pessoa já decidiu sobre ela.
   const conhecidas = new Set(tasks.map((t) => t.id));
+  const apagadas = new Set([...antesExcluir, ...pedido.corpo.excluir]);
   const chegaram = resposta.tarefas
-    .filter((t) => !conhecidas.has(t.id) && !ignorar.has(t.id) && t.status !== "done")
+    .filter((t) => !conhecidas.has(t.id) && !ignorar.has(t.id) && !apagadas.has(t.id) && t.status !== "done")
     .map(({ id, ...la }): Task => ({
       id,
       topicId: topico.id,
@@ -275,13 +313,16 @@ export function aplicarResposta(
     }));
   if (chegaram.length > 0) tasks = [...tasks, ...chegaram];
 
+  const excluir = antesExcluir.filter((id) => !excluidas.has(id));
   const listaMudou =
-    ignorar.size !== topico.market.ignorar.length || topico.market.ignorar.some((id) => !ignorar.has(id));
+    ignorar.size !== antesIgnorar.length ||
+    antesIgnorar.some((id) => !ignorar.has(id)) ||
+    excluir.length !== antesExcluir.length;
   let resultado: Board = {
     ...board,
     tasks,
     topics: listaMudou
-      ? board.topics.map((t) => (t.id === topico.id ? { ...t, market: { ignorar: [...ignorar] } } : t))
+      ? board.topics.map((t) => (t.id === topico.id ? { ...t, market: { ignorar: [...ignorar], excluir } } : t))
       : board.topics,
   };
   for (const id of concluir) {

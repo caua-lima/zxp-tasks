@@ -208,7 +208,10 @@ function migrateTopic(raw: unknown): Topic | null {
     groupId: asString(r.groupId),
     market:
       r.market && typeof r.market === "object"
-        ? { ignorar: migrateTags((r.market as Record<string, unknown>).ignorar) }
+        ? {
+            ignorar: migrateTags((r.market as Record<string, unknown>).ignorar),
+            excluir: migrateTags((r.market as Record<string, unknown>).excluir),
+          }
         : undefined,
     createdAt: asString(r.createdAt) ?? SAFE_FALLBACK_DATE,
     archivedAt: asString(r.archivedAt) ?? undefined,

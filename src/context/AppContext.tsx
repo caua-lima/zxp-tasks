@@ -34,7 +34,7 @@ import { avisarDespertador } from "@/lib/notifications";
 import { skipOccurrence } from "@/lib/recurrence";
 import { todayISO } from "@/lib/date-utils";
 import { ehDono } from "@/lib/acessos";
-import { espelharProjeto } from "@/lib/ponte-market";
+import { apagarDeVez, espelharProjeto } from "@/lib/ponte-market";
 import { useAuth } from "./AuthContext";
 import { EstadoDaPonte, usePonteMarket } from "./usePonteMarket";
 import {
@@ -621,14 +621,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const purgeTask = useCallback((id: string) => {
     setBoard((b) => {
       pushBackup(b, "exclusão definitiva de tarefa");
-      return { ...b, tasks: b.tasks.filter((t) => t.id !== id) };
+      return apagarDeVez(b, (t) => t.id === id);
     });
   }, []);
 
   const emptyTrash = useCallback(() => {
     setBoard((b) => {
       pushBackup(b, "esvaziar lixeira");
-      return { ...b, tasks: b.tasks.filter((t) => !t.deletedAt) };
+      return apagarDeVez(b, (t) => !!t.deletedAt);
     });
   }, []);
 

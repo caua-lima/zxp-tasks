@@ -137,10 +137,11 @@ export interface Topic {
   groupId?: string;
   /**
    * Presente = este projeto é espelhado no ZXP Market (só um pode ser).
-   * `ignorar` são tarefas pedidas por outra pessoa lá que foram tiradas daqui:
-   * continuam no Market e não devem voltar sozinhas.
+   * `ignorar` são tarefas pedidas por outra pessoa lá que foram levadas pra outro
+   * projeto: continuam no Market e não devem voltar sozinhas. `excluir` são as
+   * apagadas de vez daqui antes de o Market ficar sabendo.
    */
-  market?: { ignorar: string[] };
+  market?: { ignorar: string[]; excluir?: string[] };
   createdAt: string;
   archivedAt?: string | null;
   /**

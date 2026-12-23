@@ -1,4 +1,4 @@
-import { Board, Meta, Programacao, ScheduleBlock, Task, WeeklyReviewNote } from "./types";
+import { Board, Meta, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
 
 /**
  * Assinatura canônica: JSON com as chaves de cada objeto em ordem e sem
@@ -129,13 +129,28 @@ function conflitoDeMeta(temBase: boolean) {
  * A ligação com o ZXP Market é mesclada à parte. Um aparelho acabou de ligar a
  * tarefa e o outro, no mesmo instante, a renomeou: a renomeação vence, mas a
  * ligação não pode ir junto pro lixo — sem ela a tarefa ficaria sobrando lá.
+ *
+ * Menos quando quem vence está na lixeira porque a tarefa SAIU do Market: lixeira
+ * com ligação é um pedido de exclusão, e apagaria de lá, pra todo mundo, algo que
+ * ninguém mandou apagar.
  */
 function conflitoDeTarefa(temBase: boolean) {
   return (l: Task, r: Task, b: Task | undefined): Task => {
     const vence = escolher(l, r, temBase);
+    if (vence.deletedAt && vence.market === "saiu") return vence;
     if (igual(l.market, b?.market)) return { ...vence, market: r.market };
     if (igual(r.market, b?.market)) return { ...vence, market: l.market };
     return vence;
+  };
+}
+
+/** Apagada de vez num aparelho: o recado pro Market não pode se perder no conflito. */
+function conflitoDeTopico(temBase: boolean) {
+  return (l: Topic, r: Topic): Topic => {
+    const vence = escolher(l, r, temBase);
+    if (!vence.market) return vence;
+    const excluir = [...new Set([...(l.market?.excluir ?? []), ...(r.market?.excluir ?? [])])];
+    return { ...vence, market: { ...vence.market, excluir } };
   };
 }
 
@@ -159,7 +174,7 @@ export function sincronizarQuadros(local: Board, base: Board | null, remoto: Boa
   const padrao = <T,>(l: T, r: T) => escolher(l, r, temBase);
   const porId = <T extends { id: string }>(x: T) => x.id;
 
-  const topics = mesclarPorChave(local.topics, base?.topics ?? null, remoto.topics, porId, padrao);
+  const topics = mesclarPorChave(local.topics, base?.topics ?? null, remoto.topics, porId, conflitoDeTopico(temBase));
   const groups = mesclarPorChave(local.groups ?? [], base?.groups ?? null, remoto.groups ?? [], porId, padrao);
   const schedule = mesclarPorChave<ScheduleBlock>(
     local.schedule,

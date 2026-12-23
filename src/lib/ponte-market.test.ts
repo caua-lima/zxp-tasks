@@ -3,6 +3,7 @@ process.env.TZ = "America/Sao_Paulo";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  apagarDeVez,
   aplicarResposta,
   chaveDePendencias,
   espelharProjeto,
@@ -52,22 +53,29 @@ describe("ponte com o Market: o que vai", () => {
   test("sem nada pendente a chave é vazia, e aberta é só conferida", () => {
     const b = quadro(tarefa({ market: espelho() }));
     assert.equal(chaveDePendencias(b), "");
-    assert.deepEqual(montarPedido(b)!.corpo, { enviar: [], excluir: [], conferir: ["a"] });
+    assert.deepEqual(montarPedido(b)!.corpo, { enviar: [], excluir: [], retirar: [], conferir: ["a"] });
   });
 
-  test("lixeira ou outro projeto tira de lá", () => {
+  test("lixeira exclui lá; outro projeto só retira", () => {
     const p = montarPedido(quadro(
       tarefa({ market: espelho(), deletedAt: T0 }),
       tarefa({ id: "b", topicId: "pro", market: espelho() }),
       tarefa({ id: "c", deletedAt: T0 }),
     ))!;
-    assert.deepEqual(p.corpo.excluir, ["a", "b"]);
+    assert.deepEqual([p.corpo.excluir, p.corpo.retirar], [["a"], ["b"]]);
   });
 
   test("excluir o projeto inteiro não apaga nada no Market", () => {
     const b = quadro(tarefa({ market: espelho(), deletedAt: T0 }));
     b.topics[0].deletedAt = T0;
     assert.equal(montarPedido(b), null);
+  });
+
+  test("unir outro projeto depois não leva embora as tarefas do anterior", () => {
+    const b = quadro(tarefa({ market: espelho(), deletedAt: T0 }), tarefa({ id: "b", market: espelho() }));
+    b.topics[0].deletedAt = T0;
+    const { corpo } = montarPedido(espelharProjeto(b, "pro", true))!;
+    assert.deepEqual([corpo.excluir, corpo.retirar], [[], []]);
   });
 
   test("texto maior que o limite do Market não vira diferença eterna", () => {
@@ -161,12 +169,39 @@ describe("ponte com o Market: o que volta", () => {
     }
   });
 
-  test("o que outra pessoa pediu e eu tirei daqui não volta, nem depois de esvaziar a lixeira", () => {
+  test("o que outra pessoa pediu e eu levei pra outro projeto não volta sozinho", () => {
     const daGabi = { tarefas: [{ id: "a", ...espelho() }] };
-    let b = sincronizar(quadro(tarefa({ market: espelho(), deletedAt: T0 })), daGabi);
-    assert.deepEqual(b.topics[0].market, { ignorar: ["a"] });
+    let b = sincronizar(quadro(tarefa({ topicId: "pro", market: espelho() })), daGabi);
+    assert.deepEqual(b.topics[0].market, { ignorar: ["a"], excluir: [] });
     b = sincronizar({ ...b, tasks: [] }, daGabi);
     assert.equal(b.tasks.length, 0);
+  });
+
+  test("apagada de vez antes de o Market saber: exclui lá e não volta", () => {
+    let b = apagarDeVez(quadro(tarefa({ market: espelho(), deletedAt: T0 })), (t) => !!t.deletedAt);
+    assert.notEqual(chaveDePendencias(b), "");
+    assert.deepEqual(montarPedido(b)!.corpo.excluir, ["a"]);
+    b = sincronizar(b, { tarefas: [{ id: "a", ...espelho() }] });
+    assert.deepEqual([b.tasks.length, b.topics[0].market], [0, { ignorar: [], excluir: [] }]);
+    assert.equal(chaveDePendencias(b), "");
+  });
+
+  test("tarefa que saiu pelo Market nunca vira pedido de exclusão ao juntar aparelhos", () => {
+    const base = quadro(tarefa({ market: "saiu", deletedAt: T0 }));
+    const pc = quadro(tarefa({ market: "saiu", deletedAt: T0, title: "Mexi aqui", updatedAt: "2026-12-22T12:00:00.000Z" }));
+    const celular = quadro(tarefa({ market: espelho(), updatedAt: "2026-12-21T12:00:00.000Z" }));
+    for (const junto of [sincronizarQuadros(pc, base, celular), sincronizarQuadros(celular, base, pc)]) {
+      assert.deepEqual([junto.tasks[0].title, montarPedido(junto)!.corpo.excluir], ["Mexi aqui", []]);
+    }
+  });
+
+  test("o recado de exclusão sobrevive a dois aparelhos mexendo no projeto", () => {
+    const base = quadro(tarefa({ market: espelho(), deletedAt: T0 }));
+    const celular = apagarDeVez(base, (t) => !!t.deletedAt);
+    const pc = { ...base, topics: base.topics.map((t) => ({ ...t, name: `${t.name}!` })) };
+    for (const junto of [sincronizarQuadros(celular, base, pc), sincronizarQuadros(pc, base, celular)]) {
+      assert.deepEqual(montarPedido(junto)!.corpo.excluir, ["a"]);
+    }
   });
 
   test("id que lá é de outra pessoa fica só aqui, sem insistir", () => {
@@ -195,7 +230,7 @@ describe("ponte com o Market: guardar e ler", () => {
     b.topics[0].market = { ignorar: ["x"] };
     const lido = migrateBoard(JSON.parse(JSON.stringify(b)));
     assert.deepEqual(lido.tasks.map((t) => t.market), [espelho({ dueDate: "2026-12-24" }), "fora"]);
-    assert.deepEqual(lido.topics.map((t) => t.market), [{ ignorar: ["x"] }, undefined]);
+    assert.deepEqual(lido.topics.map((t) => t.market), [{ ignorar: ["x"], excluir: [] }, undefined]);
     const torto = migrateBoard({ ...b, tasks: [{ ...tarefa(), market: { title: "só isso" } }] });
     assert.equal(torto.tasks[0].market, undefined);
   });
