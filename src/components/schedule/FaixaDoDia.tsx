@@ -75,7 +75,7 @@ export function FaixaDoDia({
           {hoje ? "Hoje" : emPortugues(date, { day: "numeric", month: "long" })}
         </h1>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="relative -ml-2 inline-flex min-h-[40px] items-center gap-2 rounded-xl px-2 text-sm text-[var(--muted)] hover:bg-[var(--surface2)] hover:text-[var(--foreground)] has-focus-visible:outline-2 has-focus-visible:outline-[var(--focus)]">
+          <span className="relative -ml-2 inline-flex min-h-[44px] items-center gap-2 rounded-xl px-2 text-sm text-[var(--muted)] hover:bg-[var(--surface2)] hover:text-[var(--foreground)] has-focus-visible:outline-2 has-focus-visible:outline-[var(--focus)]">
             <Icone nome="agenda" tamanho={18} />
             <span aria-hidden="true">
               {emPortugues(date, hoje ? { weekday: "short", day: "numeric", month: "short" } : { weekday: "long" })}

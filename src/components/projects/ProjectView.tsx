@@ -271,7 +271,7 @@ export function ProjectView({
               />
             ) : (
               <h1 className="titulo-tela break-words text-[var(--foreground)]">
-                <button type="button" onClick={editarNome} title="Renomear" className="cursor-text rounded-lg text-left hover:text-[var(--gelo)]">
+                <button type="button" onClick={editarNome} title="Renomear" className="cursor-text rounded-lg text-left hover:text-[var(--gelo)] pointer-coarse:min-h-11">
                   {topic.name}
                 </button>
                 {topic.archivedAt && (

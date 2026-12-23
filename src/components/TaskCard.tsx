@@ -146,7 +146,7 @@ export function TaskCard({
             target="_blank"
             rel="noopener noreferrer"
             onClick={(e) => e.stopPropagation()}
-            className={`${ficha} min-h-8 text-[var(--accent)] underline-offset-2 hover:underline`}
+            className={`${ficha} min-h-8 text-[var(--accent)] pointer-coarse:min-h-11 underline-offset-2 hover:underline`}
           >
             <Icone nome="link" tamanho={14} />
             {linkHost(task.url)}
