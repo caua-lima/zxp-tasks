@@ -55,9 +55,9 @@ export function ServiceWorkerRegister() {
   return (
     <div
       role="status"
-      className="fixed bottom-4 right-4 z-[80] rounded-md border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-xs text-[var(--muted)] shadow-lg"
+      className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+76px)] z-30 rounded-xl border border-[var(--borda-forte)] bg-[var(--surface2)] px-4 py-2.5 text-sm text-[var(--foreground)] md:left-auto md:right-6 md:bottom-6"
     >
-      Offline — o ZXP Tasks continua funcionando e guarda os dados neste dispositivo.
+      Sem internet. O que você fizer fica salvo neste aparelho e sobe quando ela voltar.
     </div>
   );
 }
