@@ -1,61 +1,47 @@
 @import "tailwindcss";
 
-/* ── Identidade ZXP Tasks — Onyx Blue ────────────────────────────────
-   DNA da família ZXP Solutions (vale pros 4 apps): onyx como fundo
-   dominante, marfim como texto, Sora nos títulos e Inter no corpo, e o
-   "Z" de traço. O que distingue cada app é UMA cor de assinatura — o
-   dourado é do Market, o esmeralda é do Finance, o azul é deste.
+/* ── Altitude, a identidade do ZXP Tasks ─────────────────────────────
+   Serra antes do amanhecer: azul-noite no fundo, gelo no que já foi
+   percorrido. Sora nos títulos, Inter no corpo e o "Z" de traço vêm da
+   família ZXP.
 
-   Azul de assinatura = ação e destaque. As cores de STATUS são
-   independentes dele de propósito: "concluído" e "atrasado" precisam ser
-   lidos como estado, não como marca, e precisam ficar longe também das
-   assinaturas dos outros apps da família. Tema único — a marca não
-   alterna. */
+   Duas cores de azul, com papéis diferentes: `--marca` é a do símbolo e só
+   aparece em detalhe; `--accent` é a de AÇÃO, mais clara, pra botão
+   preenchido com texto escuro. Status nunca usa nenhuma das duas, e sempre
+   vem com texto ou símbolo junto.
+
+   Os pares de texto e fundo são medidos em `src/lib/tema.test.ts`. */
 :root {
-  --onyx: #10100e;
-  --onyx-2: #1a1916;
-  --onyx-3: #242320;
-  /* Quarto degrau, fora do documento de marca: a interface precisa de um
-     nível acima do onyx-3 pra trilhos e barras vazias. Segue a mesma
-     rampa neutra, sem puxar pro verde como a paleta antiga fazia. */
-  --onyx-4: #2e2d29;
-  --ivory: #f6f3e8;
-  --ivory-dim: rgba(246, 243, 232, 0.65);
+  --background: #080f1c;
+  --sidebar: #0c1627;
+  --surface: #101d30;
+  --surface2: #172840;
+  --surface3: #203653;
+  /* Só separa; não identifica controle. */
+  --border: #293d59;
+  /* Contorno de quem precisa dele pra ser reconhecido: campo, caixa, trilho. */
+  --borda-forte: #6884a6;
 
-  --background: var(--onyx);
-  --foreground: var(--ivory);
+  --foreground: #f1f6ff;
+  --muted: #abbed7;
 
-  --sidebar: #161512;
-  --surface: var(--onyx-2);
-  --surface2: var(--onyx-3);
-  --surface3: var(--onyx-4);
-  --border: #35332e;
-  --muted: var(--ivory-dim);
+  --marca: #3d8bff;
+  --accent: #7bb8ff;
+  --accent-dark: #9fcbff;
+  --accent-dim: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-ink: #071528;
+  /* Rota percorrida, foco visível e relógio. */
+  --gelo: #ace5ff;
+  --focus: var(--gelo);
 
-  /* Cor de assinatura do ZXP Tasks. */
-  --accent: #3d8bff;
-  --accent-dark: #2e6fe0;
-  --accent-dim: rgba(61, 139, 255, 0.15);
-  /* Texto SOBRE o azul. Onyx dá 5.5:1 de contraste contra o accent;
-     marfim daria 3.0:1, que só passaria em texto grande. */
-  --accent-ink: var(--onyx);
-  --focus: #7fb2ff;
+  --success: #70d9aa;
+  --warning: #ffc27a;
+  --danger: #ff8995;
+  --danger-ink: #2b0a10;
+  --danger-bg: color-mix(in srgb, var(--danger) 14%, transparent);
+  --planning: #c4abff;
 
-  /* ── Status ──────────────────────────────────────────────────────
-     Verde-folha, não esmeralda: o esmeralda é a assinatura do ZXP
-     Finance, e "concluído" não pode parecer marca de outro app. */
-  --status-done: #4eaf5b;
-  /* Laranja puxado pro quente, longe do dourado do ZXP Market. */
-  --status-late: #e8913a;
-  --status-risk: #d65a4a;
-  --status-plan: #9b6bce;
-
-  /* Nomes semânticos usados pela interface. */
-  --success: var(--status-done);
-  --warning: var(--status-late);
-  --danger: var(--status-risk);
-  --danger-bg: rgba(214, 90, 74, 0.14);
-  --planning: var(--status-plan);
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -63,12 +49,220 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-inter);
   --font-display: var(--font-sora);
+  /* Texto de apoio nunca fica abaixo de 13px. */
+  --text-xs: 0.8125rem;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-inter), system-ui, sans-serif;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface3) transparent;
+}
+
+/* Foco por teclado igual no app inteiro. */
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* ── Peças ───────────────────────────────────────────────────────────
+   Botão tem fundo visível em repouso; um principal por grupo. Como são
+   utilities com várias propriedades, uma classe solta ao lado (`px-3`,
+   `w-full`) sempre ganha delas. */
+@utility botao {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--foreground);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 140ms ease;
+  &:hover:not(:disabled) {
+    background: var(--surface3);
+  }
+  &:active:not(:disabled) {
+    transform: scale(0.985);
+  }
+  &:is([aria-pressed="true"], [aria-selected="true"], [aria-current]) {
+    background: var(--surface3);
+    border-color: var(--gelo);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@utility botao-primario {
+  background: var(--accent);
+  color: var(--accent-ink);
+  &:hover:not(:disabled) {
+    background: var(--accent-dark);
+  }
+}
+
+@utility botao-perigo {
+  background: var(--danger);
+  color: var(--danger-ink);
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 82%, white);
+  }
+}
+
+/* Ação de apoio ao lado de texto. No toque volta ao tamanho cheio. */
+@utility botao-menor {
+  min-height: 36px;
+  padding-inline: 12px;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+@utility botao-icone {
+  width: 44px;
+  padding-inline: 0;
+  flex-shrink: 0;
+}
+
+/* Item de menu, lista ou navegação: ocupa a linha e só ganha fundo no uso. */
+@utility item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding-inline: 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+  &:hover:not(:disabled) {
+    background: var(--surface);
+    color: var(--foreground);
+  }
+  &:is([aria-current="page"], [aria-selected="true"]) {
+    background: var(--surface3);
+    color: var(--foreground);
+    box-shadow: inset 3px 0 0 var(--gelo);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@utility campo {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 12px;
+  background: var(--surface2);
+  color: var(--foreground);
+  /* Menos de 16px faz o Safari do celular dar zoom ao focar. */
+  font-size: 1rem;
+  @media (pointer: fine) {
+    font-size: 0.9375rem;
+  }
+  &::placeholder {
+    color: var(--muted);
+  }
+  &:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: -1px;
+    border-color: transparent;
+  }
+  &[aria-invalid="true"] {
+    border-color: var(--danger);
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+}
+
+@utility campo-menor {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  @media (pointer: fine) {
+    font-size: 0.8125rem;
+  }
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+}
+
+/* Nome do campo, sempre visível em cima dele. */
+@utility rotulo {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+@utility painel {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+}
+
+@utility titulo-tela {
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+@utility titulo-secao {
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* Relógio: algarismos da mesma largura, sem empurrar o vizinho ao passar de hora. */
+@utility relogio {
+  font-family: var(--font-sora), system-ui, sans-serif;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+/* Conclusão: o check entra em 180 ms, uma vez. */
+@keyframes feito {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+.feito {
+  animation: feito 180ms ease-out;
 }
 
 /* Números sempre alinhados — comparar 8 com 12 não pode dançar. */
@@ -88,37 +282,36 @@ body {
 }
 
 /* ── Marcos (vieram do ZXP Mark) ─────────────────────────────────────
-   As telas de marcos usam estes nomes. Todos apontam pros tokens acima: a cor
-   de assinatura aqui é o azul do Tasks, não o magenta de lá. */
+   As telas de marcos usam estes nomes. Todos apontam pros tokens acima. */
 @theme static {
-  --color-fundo: var(--onyx);
-  --color-superficie: var(--onyx-2);
-  --color-elevado: var(--onyx-3);
-  --color-alt: #1c1c1a;
+  --color-fundo: var(--background);
+  --color-superficie: var(--surface);
+  --color-elevado: var(--surface2);
+  --color-alt: var(--sidebar);
   --color-borda: var(--border);
-  --color-borda-forte: #3d3d37;
+  --color-borda-forte: var(--borda-forte);
 
-  --color-tinta: var(--ivory);
-  --color-suave: #a8a49a;
-  --color-apagado: #8d897f;
-  --color-fantasma: #7a766c;
+  --color-tinta: var(--foreground);
+  --color-suave: var(--muted);
+  --color-apagado: #9cb1cd;
+  --color-fantasma: #8ba2c0;
 
   --color-brand: var(--accent);
   --color-brand-escuro: var(--accent-dark);
   --color-brand-ink: var(--accent-ink);
 
-  --color-sucesso: var(--status-done);
-  --color-perigo: #ff6b6b;
-  --color-info: #4ea1ff;
+  --color-sucesso: var(--success);
+  --color-perigo: var(--danger);
+  --color-info: var(--gelo);
 }
 
 /* Só dentro dos marcos: mudar isto no :root mexeria em todo o resto do app. */
 .marcos {
+  /* Controles e blocos internos no mesmo raio dos botões do app. */
+  --radius-2xl: 12px;
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 18px;
-  --sombra-sm: 0 2px 8px rgba(0, 0, 0, 0.4);
-  color-scheme: dark;
 }
 .marcos :is(h1, h2, h3, .numeros) {
   font-family: var(--font-sora), system-ui, sans-serif;
@@ -129,10 +322,6 @@ body {
 .marcos :is(input, textarea, select) {
   /* < 16px faz o Safari dar zoom ao focar */
   font-size: 16px;
-}
-.marcos :focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 /* Área segura do aparelho.
@@ -171,11 +360,9 @@ body {
 }
 
 @utility cartao {
-  background: color-mix(in srgb, var(--color-superficie) 92%, transparent);
+  background: var(--color-superficie);
   border: 1px solid var(--color-borda);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--sombra-sm);
-  backdrop-filter: blur(12px);
+  border-radius: 18px;
 }
 
 @utility numeros {

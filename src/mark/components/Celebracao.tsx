@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Brilho } from "@/mark/components/ui";
 import type { CelebracaoPainel } from "@/mark/lib/painel-progresso";
 import type { TipoProgresso } from "@/mark/lib/progressao";
 
@@ -103,10 +102,9 @@ export function Celebracao({
       role="dialog"
       aria-modal="true"
       aria-labelledby="celebracao-titulo"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-fundo/80 px-6 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-fundo/80 px-6"
     >
-      <div className="surge cartao relative w-full max-w-sm overflow-hidden p-8 text-center shadow-[0_0_80px_-20px_var(--color-brand)]">
-        <Brilho className="-top-24 left-1/2 size-72 -translate-x-1/2" />
+      <div className="surge cartao relative w-full max-w-sm overflow-hidden p-8 text-center">
         <div className="halo pointer-events-none absolute top-[38%] left-1/2 size-40 -translate-x-1/2 -translate-y-1/2 rounded-full bg-brand/15 blur-2xl" aria-hidden />
         <div aria-hidden className="pointer-events-none absolute inset-0">
           {FAISCAS.map((f, i) => (
@@ -125,13 +123,13 @@ export function Celebracao({
         </div>
 
         <div className="relative">
-          <div className="desbloqueia mx-auto flex size-16 items-center justify-center rounded-full bg-brand text-brand-ink shadow-lg shadow-brand/40" aria-hidden>
+          <div className="desbloqueia mx-auto flex size-16 items-center justify-center rounded-full bg-brand text-brand-ink" aria-hidden>
             <svg viewBox="0 0 24 24" className="size-8" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
               <path d="m5 12.5 4.5 4.5L19 7.5" />
             </svg>
           </div>
 
-          <p className="mt-5 text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+          <p className="mt-5 text-[13px] text-apagado">
             Nova etapa
           </p>
           <h2 id="celebracao-titulo" className="font-display mt-2 text-[26px] leading-tight font-extrabold text-brand">
@@ -150,7 +148,7 @@ export function Celebracao({
             ref={botao}
             type="button"
             onClick={() => setAberta(false)}
-            className="mt-6 w-full rounded-2xl bg-brand px-5 py-3.5 text-[15px] font-semibold text-brand-ink shadow-lg shadow-brand/20 transition-colors active:bg-brand-escuro"
+            className="mt-6 w-full rounded-2xl bg-brand px-5 py-3.5 text-[15px] font-semibold text-brand-ink transition-colors active:bg-brand-escuro"
           >
             Continuar
           </button>

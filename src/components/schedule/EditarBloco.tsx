@@ -3,12 +3,10 @@
 import { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { ScheduleBlock, Topic } from "@/lib/types";
-import { DURATION_PRESETS, elapsedMs, isRunning, MINUTE_MS } from "@/lib/schedule";
+import { corrigirTempo } from "@/lib/tempo";
+import { elapsedMs, isRunning, MINUTE_MS } from "@/lib/schedule";
 import { Modal } from "../shared/Modal";
-
-const campo =
-  "w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 py-2 text-sm text-[var(--foreground)] outline-none focus:border-[var(--focus)]";
-const rotulo = "mb-1 block text-xs font-medium text-[var(--muted)]";
+import { SeletorDeDuracao } from "./SeletorDeDuracao";
 
 /**
  * Corrige um bloco já criado: nome, duração e projeto.
@@ -27,6 +25,7 @@ export function EditarBloco({
   onClose: () => void;
 }) {
   const { updateBlock, updateTask } = useApp();
+  const [inicial] = useState(block);
   const [title, setTitle] = useState(block.title);
   const [minutes, setMinutes] = useState(block.plannedMinutes);
   const [topicId, setTopicId] = useState(block.topicId ?? "");
@@ -35,9 +34,12 @@ export function EditarBloco({
   // Quanto já foi cronometrado, em minutos — pra corrigir quem esqueceu de
   // concluir e só percebeu horas depois, com o relógio já bem passado do
   // combinado.
-  const [tempoGasto, setTempoGasto] = useState(() =>
-    Math.round(elapsedMs(block) / MINUTE_MS)
-  );
+  const [minutosFeitos] = useState(() => Math.round(elapsedMs(block) / MINUTE_MS));
+  const [tempoGasto, setTempoGasto] = useState(minutosFeitos);
+  function tempoCorrigido() {
+    const { accumulatedMs, sessions } = corrigirTempo(block, Math.max(0, Math.round(tempoGasto)) * MINUTE_MS);
+    return { accumulatedMs, sessions };
+  }
 
   // Um bloco que já tem tarefa não pode trocar de projeto por aqui: a tarefa
   // ficaria numa pasta e o bloco apontando pra outra.
@@ -48,19 +50,21 @@ export function EditarBloco({
     const nome = title.trim();
     if (!nome) return;
 
+    // Só vai o que mudou aqui: outro aparelho pode ter mexido no resto com esta
+    // janela aberta, e regravar tudo desfaria.
+    const livre = tempoLivre ? true : undefined;
     updateBlock(block.id, {
-      title: nome,
-      plannedMinutes: Math.max(1, minutes),
-      // `undefined` em vez de `false` pra não gravar a chave à toa em bloco
-      // que nunca foi de tempo livre.
-      openEnded: tempoLivre ? true : undefined,
-      ...(projetoTravado ? {} : { topicId: topicId || undefined }),
-      // Só mexe no tempo já gasto quando o cronômetro está parado: com ele
-      // rodando, o valor mostrado na tela já está andando e salvar por cima
-      // congelaria um número que segundos depois estaria errado de novo.
-      ...(rodando ? {} : { accumulatedMs: Math.max(0, Math.round(tempoGasto)) * MINUTE_MS }),
+      ...(nome !== inicial.title && { title: nome }),
+      ...(minutes !== inicial.plannedMinutes && { plannedMinutes: minutes }),
+      ...(!!livre !== !!inicial.openEnded && { openEnded: livre }),
+      ...(!projetoTravado && topicId !== (inicial.topicId ?? "") && { topicId: topicId || undefined }),
+      // Só mexe no tempo já gasto com o cronômetro parado: rodando, o número
+      // congelaria e segundos depois estaria errado de novo. Sem mexer no campo,
+      // os segundos medidos ficam: regravar o valor arredondado apagava até meio
+      // minuto a cada edição do nome.
+      ...(!rodando && tempoGasto !== minutosFeitos && tempoCorrigido()),
     });
-    if (block.taskId && nome !== block.title) {
+    if (block.taskId && nome !== inicial.title) {
       updateTask(block.taskId, { title: nome });
     }
     onClose();
@@ -75,90 +79,50 @@ export function EditarBloco({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--surface)]"
+            className="botao"
           >
             Cancelar
           </button>
           <button
             type="submit"
             form="form-bloco"
-            className="rounded-md bg-[var(--accent)] px-3 py-1.5 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-dark)]"
+            className="botao botao-primario"
           >
             Salvar
           </button>
         </div>
       }
     >
-      <form id="form-bloco" onSubmit={salvar} className="space-y-3">
+      <form id="form-bloco" onSubmit={salvar} className="space-y-4">
         <div>
-          <label htmlFor="bloco-nome" className={rotulo}>
+          <label htmlFor="bloco-nome" className="rotulo">
             Nome
           </label>
           <input
             id="bloco-nome"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            className={campo}
+            className="campo"
           />
         </div>
 
         <div>
-          <span className={rotulo}>Duração</span>
-          <div className="flex flex-wrap gap-1.5">
-            {DURATION_PRESETS.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => {
-                  setMinutes(m);
-                  setTempoLivre(false);
-                }}
-                aria-pressed={minutes === m && !tempoLivre}
-                className={`min-h-[36px] rounded-md border px-3 text-xs font-medium transition ${
-                  minutes === m && !tempoLivre
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface)]"
-                }`}
-              >
-                {m} min
-              </button>
-            ))}
-            <input
-              type="number"
-              min={1}
-              value={DURATION_PRESETS.includes(minutes) ? "" : minutes}
-              onChange={(e) => {
-                setMinutes(Math.max(1, Number(e.target.value) || 1));
-                setTempoLivre(false);
-              }}
-              placeholder="outro"
-              aria-label="Duração personalizada em minutos"
-              className="min-h-[36px] w-20 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-xs tabular-nums text-[var(--foreground)] outline-none focus:border-[var(--focus)]"
-            />
-            <button
-              type="button"
-              onClick={() => setTempoLivre((v) => !v)}
-              aria-pressed={tempoLivre}
-              title="Cronômetro conta pra cima, sem tempo combinado"
-              className={`min-h-[36px] rounded-md border px-3 text-xs font-medium transition ${
-                tempoLivre
-                  ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
-                  : "border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface)]"
-              }`}
-            >
-              sem tempo
-            </button>
-          </div>
+          <p className="rotulo">Duração em minutos</p>
+          <SeletorDeDuracao
+            minutos={minutes}
+            livre={tempoLivre}
+            onMudar={(m, livre) => {
+              setMinutes(m);
+              setTempoLivre(livre);
+            }}
+          />
           {tempoLivre && (
-            <p className="mt-1 text-[11px] text-[var(--muted)]">
-              Sem tempo combinado: o cronômetro conta pra cima e não existe
-              &ldquo;passou do tempo&rdquo;.
-            </p>
+            <p className="mt-1.5 text-xs text-[var(--muted)]">O relógio conta pra cima e nunca passa do previsto.</p>
           )}
         </div>
 
         <div>
-          <label htmlFor="bloco-tempo-gasto" className={rotulo}>
+          <label htmlFor="bloco-tempo-gasto" className="rotulo">
             Tempo já gasto
           </label>
           <div className="flex items-center gap-2">
@@ -169,19 +133,19 @@ export function EditarBloco({
               disabled={rodando}
               value={tempoGasto}
               onChange={(e) => setTempoGasto(Math.max(0, Number(e.target.value) || 0))}
-              className={`${campo} w-24 tabular-nums disabled:opacity-50`}
+              className="campo w-28 tabular-nums"
             />
-            <span className="text-xs text-[var(--muted)]">minutos</span>
+            <span className="text-sm text-[var(--muted)]">minutos</span>
           </div>
-          <p className="mt-1 text-[11px] text-[var(--muted)]">
+          <p className="mt-1 text-xs text-[var(--muted)]">
             {rodando
-              ? "Pause ou conclua o bloco pra corrigir o tempo — enquanto roda, o relógio muda sozinho."
+              ? "Pause ou conclua o bloco pra corrigir o tempo. Enquanto roda, o relógio muda sozinho."
               : "Pra quando o cronômetro passou do combinado porque você esqueceu de concluir. Corrigir aqui não mexe no que já foi planejado."}
           </p>
         </div>
 
         <div>
-          <label htmlFor="bloco-projeto" className={rotulo}>
+          <label htmlFor="bloco-projeto" className="rotulo">
             Projeto
           </label>
           <select
@@ -189,7 +153,7 @@ export function EditarBloco({
             value={topicId}
             onChange={(e) => setTopicId(e.target.value)}
             disabled={projetoTravado}
-            className={`${campo} disabled:opacity-50`}
+            className="campo"
           >
             <option value="">Sem projeto</option>
             {projetos.map((t) => (
@@ -199,7 +163,7 @@ export function EditarBloco({
             ))}
           </select>
           {projetoTravado && (
-            <p className="mt-1 text-[11px] text-[var(--muted)]">
+            <p className="mt-1 text-xs text-[var(--muted)]">
               Este bloco está ligado a uma tarefa do projeto. Pra mudar de
               projeto, apague o bloco e crie outro.
             </p>

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Sora } from "next/font/google";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { FUNDO } from "@/lib/marca";
 import "./globals.css";
 
 // Inter no operacional; Sora nos números e títulos de impacto.
@@ -26,9 +27,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#10100E",
+  themeColor: FUNDO,
   width: "device-width",
   initialScale: 1,
+  // O conteúdo vai até as bordas do aparelho; quem toca nelas (topo, barra
+  // inferior, diálogos) soma `env(safe-area-inset-*)`. Zoom continua liberado.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

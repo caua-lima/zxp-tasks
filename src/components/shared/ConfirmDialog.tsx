@@ -24,28 +24,17 @@ export function ConfirmDialog({
       title={title}
       onClose={onCancel}
       footer={
-        <div className="flex justify-end gap-2">
-          <button
-            onClick={onCancel}
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--surface)]"
-          >
+        <div className="flex flex-wrap justify-end gap-2">
+          <button onClick={onCancel} className="botao">
             Cancelar
           </button>
-          <button
-            onClick={onConfirm}
-            className="rounded-md px-3 py-1.5 text-sm font-medium"
-            style={
-              danger
-                ? { backgroundColor: "var(--danger)", color: "#fff" }
-                : { backgroundColor: "var(--accent)", color: "var(--accent-ink)" }
-            }
-          >
+          <button onClick={onConfirm} className={`botao ${danger ? "botao-perigo" : "botao-primario"}`}>
             {confirmLabel}
           </button>
         </div>
       }
     >
-      <p className="text-sm leading-relaxed text-[var(--muted)]">{message}</p>
+      <p className="text-[15px] leading-relaxed text-[var(--muted)]">{message}</p>
     </Modal>
   );
 }

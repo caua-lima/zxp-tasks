@@ -24,10 +24,11 @@ import {
   WeeklyReviewNote,
   emptyBoard,
 } from "@/lib/types";
-import { loadBoard, pushBackup, saveBoard } from "@/lib/storage";
+import { alternarFoco } from "@/lib/hoje";
+import { pushBackup } from "@/lib/storage";
 import { nextTopicColor } from "@/lib/colors";
 import { migrateBoard } from "@/lib/task-migrations";
-import { mergeImportedData, MergeReport, validateBackup } from "@/lib/task-backup";
+import { mergeImportedData, MergeReport, pararRelogiosImportados, validateBackup } from "@/lib/task-backup";
 import { sincronizarQuadros } from "@/lib/sync-merge";
 import { avisosRestantesDoDia } from "@/lib/despertador";
 import { avisarDespertador } from "@/lib/notifications";
@@ -37,18 +38,31 @@ import { ehDono } from "@/lib/acessos";
 import { apagarDeVez, espelharProjeto } from "@/lib/ponte-market";
 import { useAuth } from "./AuthContext";
 import { EstadoDaPonte, usePonteMarket } from "./usePonteMarket";
-import {
-  adotarComoBase,
-  donoDoQuadroLocal,
-  fetchCloudBoard,
-  lerBase,
-  pushBoardToCloud,
-  subscribeToCloudBoard,
-} from "@/lib/cloud-sync";
+import { aba, sincronia, subscribeToCloudBoard } from "@/lib/cloud-sync";
+import { VersaoDaNuvem } from "@/lib/sincronia";
 import { registrarAparelho } from "@/lib/push";
 import { COMECAR_ZERADO, quadroLocalFicaDeFora } from "@/lib/quadro-inicial";
 import { createTask, NewTaskInput } from "@/lib/task-factory";
-import { concluirTarefaNoBoard } from "@/lib/task-completion";
+import {
+  Alvo,
+  concluirBloco,
+  concluirTarefa,
+  desfazer,
+  emCursoAlemDe,
+  Foto,
+  fotografar,
+  iniciarBloco,
+  iniciarTarefa,
+  manterSoUm,
+  Momento,
+  mudarStatus,
+  OpcoesDeInicio,
+  pararIndisponiveis,
+  pararTarefas,
+  pausarBloco,
+  reconciliarExecucoes,
+  ResultadoDoInicio,
+} from "@/lib/task-execution";
 import {
   aplicarMetasDoBloco,
   NovaMetaInput,
@@ -62,21 +76,19 @@ import {
 } from "@/lib/programacao";
 import {
   autoConcluirBlocos,
-  completeBlock,
   completedBlockData,
   extendBlock,
-  jaFoiRetomado,
   marcarNaoAconteceu,
   parkBlock,
   pauseBlock,
-  reopenBlock,
   resetBlock,
-  retomarBloco,
   skipBlock,
-  startBlock,
 } from "@/lib/schedule";
 
 export type { NewTaskInput };
+
+/** Instante e dia local do gesto, lidos UMA vez, fora do updater. */
+const momento = (): Momento => ({ agoraMs: Date.now(), hoje: todayISO() });
 
 export type SyncStatus = "offline" | "syncing" | "synced" | "error";
 
@@ -101,7 +113,8 @@ interface AppContextValue {
   deleteGroup: (id: string) => void;
   addTask: (input: NewTaskInput) => Task;
   updateTask: (id: string, patch: Partial<Omit<Task, "id" | "createdAt">>) => void;
-  setTaskStatus: (id: string, status: TaskStatus) => void;
+  /** Muda a coluna E o cronômetro da tarefa. Nas telas, prefira `useExecucao`. */
+  setTaskStatus: (id: string, status: TaskStatus, opcoes?: OpcoesDeInicio) => void;
   trashTask: (id: string) => void;
   restoreTask: (id: string) => void;
   purgeTask: (id: string) => void;
@@ -110,6 +123,8 @@ interface AppContextValue {
   duplicateTask: (id: string) => void;
   /** Empurra uma recorrente pro próximo prazo sem marcar como concluída. */
   skipRecurrence: (id: string) => boolean;
+  /** Dia local de agora; vira sozinho à meia-noite. */
+  today: string;
   focusToday: string[];
   toggleFocus: (id: string) => void;
   saveWeeklyReview: (note: Omit<WeeklyReviewNote, "id" | "createdAt">) => void;
@@ -140,8 +155,12 @@ interface AppContextValue {
   extendPlanned: (id: string, minutos: number) => void;
   /** Preferências do quadro (sincronizam junto com o resto). */
   settings: BoardSettings;
-  setParallelTimers: (valor: boolean) => void;
-  startTimer: (id: string) => void;
+  setParallelTimers: (valor: boolean, manter?: string) => void;
+  /**
+   * Começa, continua, retoma ou reabre a tarefa ou o bloco. Nas telas, use
+   * `useExecucao().iniciar`, que antes pergunta o que fazer com o que já corre.
+   */
+  iniciar: (alvo: Alvo, opcoes?: OpcoesDeInicio) => ResultadoDoInicio;
   pauseTimer: (id: string) => void;
   /** Conclui o bloco e, se houver, a tarefa do projeto vinculada a ele. */
   finishBlock: (id: string) => void;
@@ -149,8 +168,9 @@ interface AppContextValue {
   skipBlockToday: (id: string) => void;
   /** Guarda o bloco pra retomar em outra hora ou outro dia. */
   parkBlockLater: (id: string) => void;
-  /** Traz um bloco em espera de volta pro cronograma de hoje. */
-  resumeParkedBlock: (id: string) => void;
+  /** Retrato da tarefa e dos blocos dela, pra um "Desfazer" que devolve tudo. */
+  fotografarExecucao: (alvo: Alvo) => Foto;
+  desfazerExecucao: (foto: Foto) => void;
   /** Metas diárias com prazo ("ler 2 páginas por dia durante 30 dias"). */
   metas: Meta[];
   addMeta: (input: NovaMetaInput) => Meta;
@@ -164,12 +184,6 @@ interface AppContextValue {
   /** Pausa ou retoma uma programação sem apagá-la. */
   alternarProgramacao: (id: string) => void;
   removerProgramacao: (id: string) => void;
-  /**
-   * Começa a tarefa agora: cria (ou reaproveita) o bloco de hoje e liga o
-   * cronômetro. Devolve false se a tarefa não existir mais.
-   */
-  startTaskNow: (taskId: string) => boolean;
-  reopenTimer: (id: string) => void;
   resetTimer: (id: string) => void;
   copyDay: (fromDate: string, toDate: string) => number;
   /** Última tarefa aberta em qualquer tela — alvo dos atalhos E e D. */
@@ -179,6 +193,8 @@ interface AppContextValue {
   importData: (json: string, mode: "merge" | "replace") => MergeReport | null;
   /** Sincronização com a nuvem (opcional — só ativa com usuário logado). */
   syncStatus: SyncStatus;
+  /** Tela vazia porque as tarefas da conta ainda não chegaram da nuvem. */
+  primeiraCarga: "carregando" | "falhou" | null;
   lastSyncedAt: string | null;
   /**
    * `null` quando o armazenamento local está bem. Quando não está, o board
@@ -190,17 +206,13 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-/** Cópia local do quadro que vai sair da tela por ser de outra conta. */
-function guardarQuadroLocal() {
-  const { status, board } = loadBoard();
-  if (status === "ok" && (board.topics.length > 0 || board.tasks.length > 0)) {
-    pushBackup(board, "Antes de entrar em outra conta");
-  }
-}
+const QUADRO_VAZIO = emptyBoard();
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [board, setBoard] = useState<Board>(emptyBoard);
+  const [quadro, setBoard] = useState<Board>(emptyBoard);
   const [ready, setReady] = useState(false);
+  /** De qual conta é o `quadro`; `null` se ele nunca sincronizou. */
+  const [donoDoQuadro, setDonoDoQuadro] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<AppContextValue["storageError"]>(null);
   // Estado, não uma leitura direta: sem isso, a virada de meia-noite só
   // aparecia na tela se alguma OUTRA coisa forçasse um re-render — o board
@@ -208,39 +220,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // preso no dia de ontem até a pessoa mexer em algo.
   const [today, setToday] = useState(todayISO());
 
-  useEffect(() => {
-    // localStorage não existe no SSR; ler durante o render causaria
-    // divergência de hidratação.
-    const resultado = loadBoard();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBoard(resultado.board);
-    if (resultado.status === "corrompido") {
-      setStorageError("corrompido");
-    }
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    const resultado = saveBoard(board);
-    // Sucesso limpa um erro anterior (ex.: cota que foi liberada); um board
-    // corrompido detectado na carga não é apagado por uma gravação normal
-    // subsequente — só some quando a pessoa agir (ex.: importar de novo).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setStorageError((atual) =>
-      resultado.ok ? (atual === "corrompido" ? atual : null) : resultado.motivo
-    );
-  }, [board, ready]);
-
-  // ── Sincronização com a nuvem (opcional) ──────────────────────────────
   const { user } = useAuth();
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>("offline");
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  // Só true depois que a primeira reconciliação de UM login termina — antes
-  // disso o push não pode rodar, senão a nuvem seria sobrescrita pelo board
-  // local antes de a mescla acontecer.
-  const initialSyncDone = useRef(false);
-
   // Identidade estável do login. O objeto `user` do Supabase é recriado a
   // cada evento de auth (refresh de token, foco na janela), e usá-lo como
   // dependência do efeito reiniciava a "primeira sincronização" o tempo
@@ -248,33 +228,107 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const userId = user?.id ?? null;
   const comecarZerado = user?.user_metadata?.[COMECAR_ZERADO] === true;
 
+  // Entrou outra conta neste aparelho: o quadro da anterior não pode aparecer
+  // nem por um instante, nem ficar à vista se a nuvem não responder.
+  // Todo o resto (tela, avisos, Market, envio) enxerga só `board`.
+  const quadroDeOutraConta = ready && !!userId && quadroLocalFicaDeFora(donoDoQuadro, userId, comecarZerado);
+  const board = quadroDeOutraConta ? QUADRO_VAZIO : quadro;
+
+  useEffect(() => {
+    // localStorage não existe no SSR; ler durante o render causaria
+    // divergência de hidratação.
+    const resultado = aba.abrir();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBoard(resultado.board);
+    setDonoDoQuadro(aba.dono());
+    if (resultado.status === "corrompido") {
+      setStorageError("corrompido");
+    }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready || quadroDeOutraConta) return;
+    const resultado = aba.salvar(quadro);
+    // Sucesso limpa um erro anterior (ex.: cota que foi liberada); um board
+    // corrompido detectado na carga não é apagado por uma gravação normal
+    // subsequente — só some quando a pessoa agir (ex.: importar de novo).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStorageError((atual) =>
+      resultado.ok ? (atual === "corrompido" ? atual : null) : resultado.motivo
+    );
+  }, [quadro, ready, quadroDeOutraConta]);
+
+  // ── Sincronização com a nuvem (opcional) ──────────────────────────────
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("offline");
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  // Só true depois que a primeira reconciliação de UM login termina — antes
+  // disso o push não pode rodar, senão a nuvem seria sobrescrita pelo board
+  // local antes de a mescla acontecer.
+  const initialSyncDone = useRef(false);
+
+  useEffect(() => {
+    if (!ready || !userId || !quadroDeOutraConta) return;
+    if (quadro.topics.length > 0 || quadro.tasks.length > 0) {
+      pushBackup(quadro, "Antes de entrar em outra conta");
+    }
+    const vazio = emptyBoard();
+    // A base também começa vazia, e já no nome desta conta: o que a pessoa criar
+    // antes de a nuvem responder é dela, e o que vier de lá só se soma.
+    aba.guardarBase(userId, vazio);
+    // Gravado já, e não no próximo desenho: quadro e base só existem juntos.
+    aba.salvar(vazio);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBoard(vazio);
+    setDonoDoQuadro(userId);
+  }, [ready, userId, quadro, quadroDeOutraConta]);
+
+  // Envio que falhou (sem sinal, Supabase fora do ar) tenta de novo sozinho.
+  // Antes só voltava a tentar quando o quadro mudasse de novo — uma edição
+  // feita sem internet podia ficar presa neste aparelho indefinidamente.
+  const [tentativaDeEnvio, setTentativaDeEnvio] = useState(0);
+
   /**
    * Junta o quadro vindo da nuvem com o deste aparelho.
    *
-   * A mescla é de três vias: compara com a `base` — a última versão que este
-   * aparelho sabe estar igual à nuvem. Assim uma renomeação feita no PC chega
+   * A mescla é de três vias: compara com a `base` — a última versão que esta
+   * aba sabe estar igual à nuvem. Assim uma renomeação feita no PC chega
    * no celular em vez de o celular, que ainda tinha o nome velho, "renomear de
    * volta" (era isso que acontecia: o lado local sempre vencia o empate).
    * Se o resultado difere da nuvem, o efeito de envio abaixo sobe a diferença.
+   *
+   * `false` = a leitura ficou velha no caminho e foi ignorada.
    */
-  const receberDaNuvem = useCallback((uid: string, cloud: Board) => {
-    if (quadroLocalFicaDeFora(donoDoQuadroLocal(), uid, comecarZerado)) {
-      guardarQuadroLocal();
-      setBoard(cloud);
-    } else {
-      const base = lerBase(uid);
-      setBoard((atual) => sincronizarQuadros(atual, base, cloud));
-    }
-    adotarComoBase(uid, cloud);
+  const receberDaNuvem = useCallback((uid: string, versao: VersaoDaNuvem): boolean => {
+    const base = aba.base(uid);
+    if (!sincronia.adotar(uid, versao)) return false;
+    const agoraMs = Date.now();
+    setBoard((atual) => reconciliarExecucoes(sincronizarQuadros(atual, base, versao.board), agoraMs));
+    setDonoDoQuadro(uid);
+    initialSyncDone.current = true;
     setSyncStatus("synced");
     setLastSyncedAt(new Date().toISOString());
-  }, [comecarZerado]);
+    return true;
+  }, []);
+
+  /** Resultado de uma leitura da nuvem. `null` = a conta ainda não tem linha lá. */
+  const aoLer = useCallback((uid: string, versao: VersaoDaNuvem | null): boolean => {
+    if (versao) return receberDaNuvem(uid, versao);
+    // Conta nova: o que está na tela semeia a nuvem, pelo mesmo envio de
+    // sempre. A linha sumir depois do login não apaga o quadro daqui.
+    if (!initialSyncDone.current) {
+      initialSyncDone.current = true;
+      setTentativaDeEnvio((n) => n + 1);
+    }
+    return true;
+  }, [receberDaNuvem]);
 
   useEffect(() => {
+    // Sincroniza o estado local com o estado externo (login) — o caso que
+    // a própria regra recomenda resolver com um efeito, não com derivação.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLastSyncedAt(null);
     if (!userId) {
-      // Sincroniza o estado local com o estado externo (login) — o caso que
-      // a própria regra recomenda resolver com um efeito, não com derivação.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncStatus("offline");
       initialSyncDone.current = false;
       return;
@@ -283,39 +337,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSyncStatus("syncing");
     const unsubscribe = subscribeToCloudBoard(
       userId,
-      (cloud) => {
-        if (cloud === "empty") {
-          if (!initialSyncDone.current) {
-            initialSyncDone.current = true;
-            if (quadroLocalFicaDeFora(donoDoQuadroLocal(), userId, comecarZerado)) {
-              // O que está neste aparelho não é desta conta: começa vazia.
-              // A base muda de dono ANTES do envio — se ele falhar, o que a
-              // pessoa criar daqui em diante já é reconhecido como dela.
-              guardarQuadroLocal();
-              const vazio = emptyBoard();
-              adotarComoBase(userId, vazio);
-              setBoard(vazio);
-              pushBoardToCloud(userId, vazio).catch(() => {});
-            } else {
-              // Conta nova: semeia a nuvem com o que já existe aqui.
-              setBoard((current) => {
-                pushBoardToCloud(userId, current).catch(() => {});
-                return current;
-              });
-            }
-            setSyncStatus("synced");
-            setLastSyncedAt(new Date().toISOString());
-          }
-          // A linha sumir depois do login não apaga o quadro deste aparelho.
-          return;
-        }
-        // Primeira leitura E cada mudança vinda de outro aparelho passam pela
-        // mesma mescla. Antes, a mudança remota SUBSTITUÍA o quadro inteiro e
-        // levava junto o que foi editado aqui no último segundo, ainda não
-        // enviado.
-        initialSyncDone.current = true;
-        receberDaNuvem(userId, cloud);
-      },
+      // Primeira leitura E cada mudança vinda de outro aparelho passam pela
+      // mesma mescla. Antes, a mudança remota SUBSTITUÍA o quadro inteiro e
+      // levava junto o que foi editado aqui no último segundo, ainda não enviado.
+      (versao) => void aoLer(userId, versao),
       () => setSyncStatus("error")
     );
 
@@ -323,7 +348,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       initialSyncDone.current = false;
     };
-  }, [userId, comecarZerado, receberDaNuvem]);
+  }, [userId, aoLer]);
 
   /**
    * Inscreve este aparelho no push assim que houver login e permissão.
@@ -363,9 +388,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // outro sentido, quem passou do teto de tempo do projeto e ninguém
         // voltou pra concluir.
         const r2 = autoConcluirBlocos(r1.board, Date.now());
+        // Quadro gravado por uma versão antiga pode trazer tarefa feita com o
+        // relógio correndo; aqui ele para no instante em que ela foi concluída.
+        const r3 = reconciliarExecucoes(r2.board, Date.now());
         // Devolve o MESMO objeto quando nada mudou: sem isto, cada minuto
         // dispararia uma gravação e uma sincronização à toa.
-        return r1.mudou || r2.mudou ? r2.board : b;
+        return r1.mudou || r2.mudou || r3 !== r2.board ? r3 : b;
       });
     }
     // Primeira rodada fora do corpo do efeito, e não como setState síncrono.
@@ -411,49 +439,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!userId) return;
 
+    let saiu = false;
     async function reconciliar() {
       if (document.visibilityState !== "visible") return;
-      const cloud = await fetchCloudBoard(userId!);
-      if (!cloud) return;
-      initialSyncDone.current = true;
-      receberDaNuvem(userId!, cloud);
+      // Uma leitura que cruzou com um envio volta velha; a segunda já vem certa.
+      for (let i = 0; i < 2; i++) {
+        const versao = await sincronia.ler(userId!).catch(() => undefined);
+        if (saiu || versao === undefined || aoLer(userId!, versao)) return;
+      }
     }
+
+    // Enquanto a primeira leitura não vier, nada daqui sobe e a tela pode estar
+    // vazia: insiste sozinho. Depois dela, só os eventos abaixo releem.
+    const insistir = setInterval(() => {
+      if (!initialSyncDone.current) void reconciliar();
+    }, 10_000);
 
     document.addEventListener("visibilitychange", reconciliar);
     window.addEventListener("focus", reconciliar);
     window.addEventListener("online", reconciliar);
     return () => {
+      saiu = true;
+      clearInterval(insistir);
       document.removeEventListener("visibilitychange", reconciliar);
       window.removeEventListener("focus", reconciliar);
       window.removeEventListener("online", reconciliar);
     };
-  }, [userId, receberDaNuvem]);
-
-  // Envio que falhou (sem sinal, Supabase fora do ar) tenta de novo sozinho.
-  // Antes só voltava a tentar quando o quadro mudasse de novo — uma edição
-  // feita sem internet podia ficar presa neste aparelho indefinidamente.
-  const [tentativaDeEnvio, setTentativaDeEnvio] = useState(0);
+  }, [userId, aoLer]);
 
   useEffect(() => {
-    if (!ready || !userId || !initialSyncDone.current) return;
+    if (!ready || !userId || quadroDeOutraConta || !initialSyncDone.current) return;
     setSyncStatus("syncing");
+    const momento = sincronia.momento();
+    let vale = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    const tentarDeNovo = () => setTentativaDeEnvio((n) => n + 1);
     const timeout = setTimeout(() => {
-      pushBoardToCloud(userId, board)
-        .then(() => {
+      sincronia
+        .enviar(userId, board, momento)
+        .then((maisNova) => {
+          // O quadro mudou enquanto ia: o envio seguinte cuida do resultado.
+          if (!vale) return;
+          if (maisNova) {
+            // Outro aparelho gravou antes. Junta e reenvia o conjunto.
+            if (!receberDaNuvem(userId, maisNova)) tentarDeNovo();
+            return;
+          }
+          setDonoDoQuadro(aba.dono());
           setSyncStatus("synced");
           setLastSyncedAt(new Date().toISOString());
         })
         .catch(() => {
+          if (!vale) return;
           setSyncStatus("error");
-          retry = setTimeout(() => setTentativaDeEnvio((n) => n + 1), 15_000);
+          retry = setTimeout(tentarDeNovo, 15_000);
         });
     }, 1200);
     return () => {
+      vale = false;
       clearTimeout(timeout);
       clearTimeout(retry);
     };
-  }, [board, ready, userId, tentativaDeEnvio]);
+  }, [board, ready, userId, quadroDeOutraConta, tentativaDeEnvio, receberDaNuvem]);
 
   const addTopic = useCallback(
     (name: string, kind: TopicKind = "project", groupId?: string) => {
@@ -511,21 +558,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateTopic = useCallback(
     (id: string, patch: Partial<Omit<Topic, "id" | "createdAt">>) => {
-      setBoard((b) => ({
-        ...b,
-        topics: b.topics.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-      }));
+      const agoraMs = Date.now();
+      setBoard((b) =>
+        pararIndisponiveis(
+          { ...b, topics: b.topics.map((t) => (t.id === id ? { ...t, ...patch } : t)) },
+          agoraMs
+        )
+      );
     },
     []
   );
 
   const archiveTopic = useCallback((id: string) => {
-    setBoard((b) => ({
-      ...b,
-      topics: b.topics.map((t) =>
-        t.id === id ? { ...t, archivedAt: new Date().toISOString() } : t
-      ),
-    }));
+    const agoraMs = Date.now();
+    const now = new Date(agoraMs).toISOString();
+    setBoard((b) =>
+      pararIndisponiveis(
+        { ...b, topics: b.topics.map((t) => (t.id === id ? { ...t, archivedAt: now } : t)) },
+        agoraMs
+      )
+    );
   }, []);
 
   const restoreTopic = useCallback((id: string) => {
@@ -543,13 +595,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * a descartavam por não achar o tópico dela em lugar nenhum.
    */
   const deleteTopic = useCallback((id: string) => {
-    const now = new Date().toISOString();
-    setBoard((b) => ({
-      ...b,
-      topics: b.topics.map((t) => (t.id === id ? { ...t, deletedAt: now } : t)),
-      // Tarefas do tópico vão pra lixeira, não somem.
-      tasks: b.tasks.map((t) => (t.topicId === id ? { ...t, deletedAt: now } : t)),
-    }));
+    const agoraMs = Date.now();
+    const now = new Date(agoraMs).toISOString();
+    setBoard((b) =>
+      pararIndisponiveis(
+        {
+          ...b,
+          topics: b.topics.map((t) => (t.id === id ? { ...t, deletedAt: now } : t)),
+          // Tarefas do tópico vão pra lixeira, não somem.
+          tasks: b.tasks.map((t) => (t.topicId === id ? { ...t, deletedAt: now } : t)),
+        },
+        agoraMs
+      )
+    );
   }, []);
 
   const espelharNoMarket = useCallback((id: string, ligado: boolean) => {
@@ -566,43 +624,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateTask = useCallback(
     (id: string, patch: Partial<Omit<Task, "id" | "createdAt">>) => {
-      setBoard((b) => ({
-        ...b,
-        tasks: b.tasks.map((t) =>
-          t.id === id ? { ...t, ...patch, updatedAt: new Date().toISOString() } : t
-        ),
-      }));
+      const agoraMs = Date.now();
+      const now = new Date(agoraMs).toISOString();
+      setBoard((b) =>
+        pararIndisponiveis(
+          { ...b, tasks: b.tasks.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: now } : t)) },
+          agoraMs
+        )
+      );
     },
     []
   );
 
   /**
-   * Concluir carimba completedAt uma vez; reabrir remove.
+   * Muda a coluna e o cronômetro da tarefa na mesma transição.
    *
-   * Se a tarefa é recorrente, a próxima ocorrência nasce aqui — uma única
-   * vez. A trava é `recurrenceSpawned`, não o `completedAt`: reabrir limpa
-   * o completedAt, então usá-lo como trava deixaria "reabrir e concluir de
-   * novo" criar uma ocorrência duplicada.
+   * Concluir fecha a contagem; sair de Feito pra Fazendo religa; ir pra A fazer
+   * para. As regras moram em `task-execution.ts`, uma vez só, e valem igual pro
+   * quadro, pro editor, pro atalho D e pro Cronograma.
    */
-  const setTaskStatus = useCallback((id: string, status: TaskStatus) => {
-    const now = new Date().toISOString();
-    if (status === "done") {
-      // Mesma função que finishBlock/autoConcluirBlocos/"já fiz" chamam —
-      // concluir pelo quadro, pelo cronograma ou sozinho por tempo dá
-      // sempre o mesmo resultado (recorrência, metas, completedAt).
-      setBoard((b) => concluirTarefaNoBoard(b, id, now, todayISO(), uuid));
-      return;
-    }
-    setBoard((b) => ({
-      ...b,
-      tasks: b.tasks.map((t) => (t.id === id ? { ...t, status, completedAt: undefined, updatedAt: now } : t)),
-    }));
+  const setTaskStatus = useCallback((id: string, status: TaskStatus, opcoes?: OpcoesDeInicio) => {
+    const m = momento();
+    setBoard((b) => mudarStatus(b, id, status, m, opcoes).board);
   }, []);
 
   const trashTask = useCallback((id: string) => {
-    const now = new Date().toISOString();
+    const m = momento();
+    const now = new Date(m.agoraMs).toISOString();
     setBoard((b) => ({
-      ...b,
+      // Fora do quadro, ninguém veria o relógio correndo pra desligar.
+      ...pararTarefas(b, [id], m.agoraMs),
       tasks: b.tasks.map((t) => (t.id === id ? { ...t, deletedAt: now, updatedAt: now } : t)),
     }));
   }, []);
@@ -633,9 +684,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const archiveTask = useCallback((id: string) => {
-    const now = new Date().toISOString();
+    const m = momento();
+    const now = new Date(m.agoraMs).toISOString();
     setBoard((b) => ({
-      ...b,
+      ...pararTarefas(b, [id], m.agoraMs),
       tasks: b.tasks.map((t) => (t.id === id ? { ...t, archivedAt: now, updatedAt: now } : t)),
     }));
   }, []);
@@ -682,12 +734,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleFocus = useCallback(
     (id: string) => {
       setBoard((b) => {
-        const current = b.dailyFocus[today] ?? [];
-        const next = current.includes(id)
-          ? current.filter((x) => x !== id)
-          : current.length >= 3
-            ? current
-            : [...current, id];
+        const next = alternarFoco(b.tasks, b.dailyFocus[today] ?? [], id);
         return { ...b, dailyFocus: { ...b.dailyFocus, [today]: next } };
       });
     },
@@ -739,7 +786,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ) => {
       const blockId = uuid();
       const novaTarefaId = uuid();
-      const now = new Date().toISOString();
+      const m = momento();
+      const now = new Date(m.agoraMs).toISOString();
 
       setBoard((b) => {
         const doDia = b.schedule.filter((x) => x.date === date);
@@ -781,7 +829,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             // tivesse acontecido. Mesma conclusão de qualquer outro caminho,
             // recorrência inclusive.
             if (existente) {
-              proximo = concluirTarefaNoBoard(proximo, existente.id, now, date, uuid);
+              proximo = concluirTarefa(proximo, existente.id, m, date);
             }
             // Conta na meta no dia do BLOCO, que é o dia em que foi feito —
             // pode não ser hoje, se a pessoa estiver registrando um dia atrás.
@@ -833,8 +881,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    */
   const addBreak = useCallback((date: string, minutos: number) => {
     const id = uuid();
-    const nowIso = new Date().toISOString();
-    const nowMs = Date.now();
+    const m = momento();
+    // Num outro dia é planejamento: ligar agora contaria hoje no dia errado.
+    const comeca = date === m.hoje;
     setBoard((b) => {
       const doDia = b.schedule.filter((x) => x.date === date);
       const nextOrder = doDia.length === 0 ? 0 : Math.max(...doDia.map((x) => x.order)) + 1;
@@ -846,27 +895,32 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         accumulatedMs: 0,
         order: nextOrder,
         isBreak: true,
-        startedAt: nowIso,
+        startedAt: comeca ? new Date(m.agoraMs).toISOString() : undefined,
       };
+      const parar = new Set(
+        comeca && b.settings?.parallelTimers !== true ? emCursoAlemDe(b, {}).map((x) => x.id) : []
+      );
       return {
         ...b,
         // Descansar pausa o que estava rodando — senão o trabalho continuaria
         // contando durante o café. Em modo paralelo a decisão é de quem está
         // usando, e aqui também não se pausa nada por conta própria.
         schedule: [
-          ...b.schedule.map((x) =>
-            b.settings?.parallelTimers !== true && x.startedAt && !x.completedAt
-              ? pauseBlock(x, nowMs)
-              : x
-          ),
+          ...b.schedule.map((x) => (parar.has(x.id) ? pauseBlock(x, m.agoraMs) : x)),
           bloco,
         ],
       };
     });
   }, []);
 
-  const setParallelTimers = useCallback((valor: boolean) => {
-    setBoard((b) => ({ ...b, settings: { ...b.settings, parallelTimers: valor } }));
+  /** Desligar com mais de um correndo exige dizer qual continua (`manter`). */
+  const setParallelTimers = useCallback((valor: boolean, manter?: string) => {
+    const agoraMs = Date.now();
+    setBoard((b) =>
+      valor
+        ? { ...b, settings: { ...b.settings, parallelTimers: true } }
+        : manterSoUm(b, manter ?? null, agoraMs)
+    );
   }, []);
 
   const extendPlanned = useCallback((id: string, minutos: number) => {
@@ -897,84 +951,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /**
-   * Liga o cronômetro de um bloco.
+   * Começa, continua, retoma ou reabre: "quero trabalhar nisto agora".
    *
-   * Por padrão pausa o que estiver rodando: quem aperta "Começar" quase
-   * sempre está TROCANDO de tarefa, e dois relógios somando o mesmo minuto
-   * fariam o total do dia significar menos. Mas trabalhar em duas coisas de
-   * verdade ao mesmo tempo existe — com `parallelTimers` ligado nada é
-   * pausado, e a tela avisa que o total passou a somar em paralelo.
+   * A decisão inteira (qual bloco, criar ou não, quem pausa) acontece dentro da
+   * transição, sobre o quadro mais recente. O que volta daqui é a mesma conta
+   * feita sobre o quadro da tela, pra dizer à pessoa o que aconteceu — os ids
+   * saem dos dados, então os dois resultados falam do mesmo bloco.
    */
-  const startTimer = useCallback((id: string) => {
-    const nowIso = new Date().toISOString();
-    const nowMs = Date.now();
-    setBoard((b) => {
-      // Acesso defensivo: um board que por qualquer motivo chegue sem
-      // `settings` faria este updater lançar, e o efeito visível seria o
-      // "Começar" parar de funcionar sem nenhum erro na tela.
-      const paralelo = b.settings?.parallelTimers === true;
-      const block = b.schedule.find((x) => x.id === id);
-      // Ligar o cronômetro move a tarefa do projeto pra "Fazendo": é a mesma
-      // informação dita duas vezes, e arrastar o cartão à mão depois de já
-      // ter apertado "Começar" é trabalho que o app pode poupar.
-      const vinculada = block?.taskId
-        ? b.tasks.find((t) => t.id === block.taskId && t.status === "todo")
-        : undefined;
-
-      return {
-        ...b,
-        schedule: b.schedule.map((x) => {
-          if (x.id === id) return startBlock(x, nowIso);
-          if (paralelo) return x;
-          return x.startedAt && !x.completedAt ? pauseBlock(x, nowMs) : x;
-        }),
-        tasks: vinculada
-          ? b.tasks.map((t) =>
-              t.id === vinculada.id
-                ? { ...t, status: "doing" as const, updatedAt: nowIso }
-                : t
-            )
-          : b.tasks,
-      };
-    });
-  }, []);
+  const iniciar = useCallback(
+    (alvo: Alvo, opcoes?: OpcoesDeInicio): ResultadoDoInicio => {
+      const m = momento();
+      const aplicar = (b: Board) =>
+        alvo.taskId !== undefined
+          ? iniciarTarefa(b, alvo.taskId, m, opcoes)
+          : iniciarBloco(b, alvo.blocoId, m, opcoes);
+      setBoard((b) => aplicar(b).board);
+      return aplicar(board);
+    },
+    [board]
+  );
 
   const pauseTimer = useCallback((id: string) => {
-    const nowMs = Date.now();
-    setBoard((b) => ({
-      ...b,
-      schedule: b.schedule.map((x) => (x.id === id ? pauseBlock(x, nowMs) : x)),
-    }));
+    const agoraMs = Date.now();
+    setBoard((b) => pausarBloco(b, id, agoraMs));
   }, []);
 
-  /**
-   * Conclui o bloco e, se ele veio de um projeto, conclui a tarefa junto.
-   *
-   * Quem chama decide o que dizer e o que oferecer como desfazer — a
-   * informação de qual tarefa foi afetada já está no próprio bloco, e tentar
-   * devolvê-la daqui não funcionaria: o corpo do `setBoard` só roda na
-   * renderização seguinte, então o valor sairia sempre vazio.
-   */
+  /** Conclui o bloco e, se ele veio de um projeto, a tarefa junto. */
   const finishBlock = useCallback((id: string) => {
-    const nowIso = new Date().toISOString();
-    const dia = todayISO();
-    setBoard((b) => {
-      const block = b.schedule.find((x) => x.id === id);
-      let proximo = {
-        ...b,
-        schedule: b.schedule.map((x) => (x.id === id ? completeBlock(x, nowIso) : x)),
-      };
-      // Mesma função de conclusão usada em qualquer outro caminho — sem
-      // isso, concluir uma tarefa recorrente PELO CRONOGRAMA não gerava a
-      // próxima ocorrência (só concluir pelo quadro gerava).
-      if (block?.taskId) {
-        proximo = concluirTarefaNoBoard(proximo, block.taskId, nowIso, dia, uuid);
-      }
-      // Concluir o bloco marca o dia nas metas dele e nas da tarefa que ele
-      // carrega. Não depende de a tarefa estar mudando pra feita: um bloco sem
-      // projeto também conta, e marcar de novo é inofensivo (vale o maior).
-      return block ? aplicarMetasDoBloco(proximo, block, dia) : proximo;
-    });
+    const m = momento();
+    setBoard((b) => concluirBloco(b, id, m));
+  }, []);
+
+  /** Retrato pra desfazer: tirado ANTES do gesto, devolvido se a pessoa voltar atrás. */
+  const fotografarExecucao = useCallback(
+    (alvo: Alvo): Foto => fotografar(board, alvo),
+    [board]
+  );
+  const desfazerExecucao = useCallback((foto: Foto) => {
+    const m = momento();
+    setBoard((b) => desfazer(b, foto, m));
   }, []);
 
   /**
@@ -985,76 +1000,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    * volta pra "A fazer" também seria errado: se o cronômetro chegou a rodar,
    * a tarefa começou de verdade.
    */
-  /**
-   * O caminho inverso do "escolher tarefa no cronograma": a tarefa mora no
-   * projeto até o dia de fazer, e nesse dia um toque em "Iniciar" a coloca no
-   * cronograma de hoje já rodando.
-   *
-   * Sem estimativa, o bloco nasce de tempo livre: uma duração inventada aqui
-   * viraria "passou do tempo" quinze minutos depois, sem que ninguém tivesse
-   * combinado quinze minutos.
-   */
-  const startTaskNow = useCallback(
-    (taskId: string) => {
-      // Decisão tomada aqui, fora do updater, com o board que o componente
-      // já tem na mão — devolver um booleano preenchido só DENTRO do
-      // updater dava sempre `false` quando o React adiava a execução dele.
-      const task = board.tasks.find((t) => t.id === taskId && !t.deletedAt);
-      if (!task) return false;
-
-      const nowIso = new Date().toISOString();
-      const nowMs = Date.now();
-      const hoje = todayISO();
-      const paralelo = board.settings?.parallelTimers === true;
-      // Reaproveita o bloco de hoje que já existe pra esta tarefa: criar
-      // outro faria dois cronômetros contarem o mesmo trabalho.
-      const existente = board.schedule.find(
-        (x) => x.date === hoje && x.taskId === taskId && !x.completedAt && !x.skippedAt
-      );
-      const novoBlocoId = uuid();
-      const alvo = existente?.id ?? novoBlocoId;
-      const doDia = board.schedule.filter((x) => x.date === hoje);
-      const proximaOrdem = doDia.length === 0 ? 0 : Math.max(...doDia.map((x) => x.order)) + 1;
-
-      setBoard((b) => {
-        const schedule = existente
-          ? b.schedule
-          : [
-              ...b.schedule,
-              {
-                id: novoBlocoId,
-                date: hoje,
-                title: task.title,
-                plannedMinutes: task.estimatedMinutes ?? 30,
-                accumulatedMs: 0,
-                order: proximaOrdem,
-                topicId: task.topicId,
-                taskId: task.id,
-                openEnded: task.estimatedMinutes === undefined ? true : undefined,
-              } satisfies ScheduleBlock,
-            ];
-
-        return {
-          ...b,
-          schedule: schedule.map((x) => {
-            if (x.id === alvo) return startBlock(x, nowIso);
-            if (paralelo) return x;
-            return x.startedAt && !x.completedAt ? pauseBlock(x, nowMs) : x;
-          }),
-          tasks:
-            task.status === "todo"
-              ? b.tasks.map((t) =>
-                  t.id === taskId ? { ...t, status: "doing" as const, updatedAt: nowIso } : t
-                )
-              : b.tasks,
-        };
-      });
-
-      return true;
-    },
-    [board.tasks, board.schedule, board.settings]
-  );
-
   const skipBlockToday = useCallback((id: string) => {
     const nowIso = new Date().toISOString();
     setBoard((b) => ({
@@ -1076,37 +1021,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setBoard((b) => ({
       ...b,
       schedule: b.schedule.map((x) => (x.id === id ? parkBlock(x, nowIso) : x)),
-    }));
-  }, []);
-
-  const resumeParkedBlock = useCallback((id: string) => {
-    const nowIso = new Date().toISOString();
-    const hoje = todayISO();
-    const novoId = uuid();
-    setBoard((b) => {
-      const block = b.schedule.find((x) => x.id === id);
-      // Retomar duas vezes não pode criar duas continuações do mesmo bloco.
-      if (!block || !block.parkedAt || block.resumedAt) return b;
-      // Já existe continuação mas o carimbo se perdeu (sincronização): só
-      // restaura o carimbo. Criar outra continuação duplicaria o trabalho.
-      if (jaFoiRetomado(b.schedule, block)) {
-        return {
-          ...b,
-          schedule: b.schedule.map((x) => (x.id === id ? { ...x, resumedAt: nowIso } : x)),
-        };
-      }
-      const doDia = b.schedule.filter((x) => x.date === hoje);
-      const proxima = doDia.length === 0 ? 0 : Math.max(...doDia.map((x) => x.order)) + 1;
-      const { antigo, novo } = retomarBloco(block, hoje, nowIso, novoId, proxima);
-      const schedule = b.schedule.map((x) => (x.id === id ? antigo : x));
-      return { ...b, schedule: novo ? [...schedule, novo] : schedule };
-    });
-  }, []);
-
-  const reopenTimer = useCallback((id: string) => {
-    setBoard((b) => ({
-      ...b,
-      schedule: b.schedule.map((x) => (x.id === id ? reopenBlock(x) : x)),
     }));
   }, []);
 
@@ -1194,17 +1108,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
    */
   const copyDay = useCallback(
     (fromDate: string, toDate: string) => {
-      const origem = board.schedule.filter((x) => x.date === fromDate);
-      if (origem.length === 0) return 0;
-      const doDestino = board.schedule.filter((x) => x.date === toDate);
-      const primeiraOrdem = doDestino.length === 0 ? 0 : Math.max(...doDestino.map((x) => x.order)) + 1;
-      const novos: ScheduleBlock[] = origem.map((x, i) => ({
-        id: uuid(),
+      const ids = new Map(
+        board.schedule.filter((x) => x.date === fromDate).map((x) => [x.id, uuid()])
+      );
+      const copiar = (x: ScheduleBlock, order: number): ScheduleBlock => ({
+        id: ids.get(x.id)!,
         date: toDate,
         title: x.title,
         plannedMinutes: x.plannedMinutes,
         accumulatedMs: 0,
-        order: primeiraOrdem + i,
+        order,
         // Continua sendo a mesma NATUREZA de bloco — intervalo, tempo livre,
         // vínculo de projeto/tarefa/meta — só o cronômetro é que zera.
         // `programacaoId` fica de fora: a cópia não é a ocorrência gerada
@@ -1214,9 +1127,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         metaIds: x.metaIds,
         isBreak: x.isBreak,
         openEnded: x.openEnded,
-      }));
-      setBoard((b) => ({ ...b, schedule: [...b.schedule, ...novos] }));
-      return origem.length;
+      });
+      setBoard((b) => {
+        const primeira = b.schedule.reduce(
+          (maior, x) => (x.date === toDate ? Math.max(maior, x.order + 1) : maior),
+          0
+        );
+        const novos = b.schedule.filter((x) => ids.has(x.id)).map((x, i) => copiar(x, primeira + i));
+        return { ...b, schedule: [...b.schedule, ...novos] };
+      });
+      return ids.size;
     },
     [board.schedule]
   );
@@ -1227,7 +1147,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     (json: string, mode: "merge" | "replace"): MergeReport | null => {
       const validation = validateBackup(json);
       if (!validation.valid) return null;
-      const incoming = migrateBoard(JSON.parse(json));
+      const incoming = pararRelogiosImportados(migrateBoard(JSON.parse(json)));
 
       if (mode === "replace") {
         const report: MergeReport = {
@@ -1262,6 +1182,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [board]
   );
 
+  const esperandoNuvem = !!userId && !lastSyncedAt && board.topics.length === 0 && board.tasks.length === 0;
+  const primeiraCarga = !esperandoNuvem ? null : syncStatus === "error" ? "falhou" : "carregando";
+
   const value = useMemo<AppContextValue>(
     () => ({
       topics: board.topics,
@@ -1289,6 +1212,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       archiveTask,
       duplicateTask,
       skipRecurrence,
+      today,
       focusToday,
       toggleFocus,
       saveWeeklyReview,
@@ -1300,14 +1224,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       settings: board.settings ?? { parallelTimers: false },
       updateBlock,
       removeBlock,
-      startTimer,
+      iniciar,
       pauseTimer,
       finishBlock,
       skipBlockToday,
       parkBlockLater,
-      resumeParkedBlock,
-      startTaskNow,
-      reopenTimer,
+      fotografarExecucao,
+      desfazerExecucao,
       resetTimer,
       copyDay,
       rememberOpenedTask,
@@ -1324,6 +1247,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       alternarDespertador,
       removerProgramacao,
       syncStatus,
+      primeiraCarga,
       lastSyncedAt,
       storageError,
     }),
@@ -1350,6 +1274,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       archiveTask,
       duplicateTask,
       skipRecurrence,
+      today,
       focusToday,
       toggleFocus,
       saveWeeklyReview,
@@ -1359,14 +1284,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setParallelTimers,
       updateBlock,
       removeBlock,
-      startTimer,
+      iniciar,
       pauseTimer,
       finishBlock,
       skipBlockToday,
       parkBlockLater,
-      resumeParkedBlock,
-      startTaskNow,
-      reopenTimer,
+      fotografarExecucao,
+      desfazerExecucao,
       resetTimer,
       copyDay,
       rememberOpenedTask,
@@ -1381,6 +1305,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       alternarDespertador,
       removerProgramacao,
       syncStatus,
+      primeiraCarga,
       lastSyncedAt,
       storageError,
     ]

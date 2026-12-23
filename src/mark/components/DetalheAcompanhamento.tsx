@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Botao, BotaoEditar, Brilho, Secao } from "@/mark/components/ui";
+import { Botao, BotaoEditar, Secao } from "@/mark/components/ui";
 import { Trilha } from "@/mark/components/Trilha";
 import { Celebracao } from "@/mark/components/Celebracao";
 import {
@@ -15,6 +15,7 @@ import {
 import { categoria, descreverTempo } from "@/mark/lib/acompanhamento";
 import { dataLonga } from "@/mark/lib/formato";
 import type { PainelProgresso } from "@/mark/lib/painel-progresso";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 export function DetalheAcompanhamento({
   dados,
@@ -72,14 +73,13 @@ export function DetalheAcompanhamento({
   return (
     <main>
       <header className="mb-5 flex items-center justify-between">
-        <Link href="/contagem?modo=desde" className="text-[14px] text-apagado active:text-suave">
-          ← Contagem
+        <Link href="/contagem?modo=desde" className="botao botao-menor">
+          <Traco nome="anterior" tamanho={16} /> Contagem
         </Link>
         <BotaoEditar aoClicar={() => setEditando((v) => !v)} aberto={editando} />
       </header>
 
       <section className="cartao relative overflow-hidden p-7 text-center">
-        <Brilho className="-top-24 left-1/2 size-64 -translate-x-1/2" />
         <div className="relative">
           <span
             className={`mx-auto flex size-14 items-center justify-center rounded-2xl text-3xl ${tom.fundo}`}
@@ -95,7 +95,7 @@ export function DetalheAcompanhamento({
           >
             {t.heroi.valor}
           </p>
-          <p className="mt-2 text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+          <p className="mt-2 text-[13px] text-apagado">
             {t.heroi.unidade === "min" ? "minutos" : t.heroi.unidade}
           </p>
 
@@ -105,7 +105,7 @@ export function DetalheAcompanhamento({
             {dataLonga(dados.inicio)}
           </p>
           {arquivado && (
-            <p className="mt-3 inline-block rounded-full border border-borda px-3 py-1 text-[12px] text-fantasma">
+            <p className="mt-3 inline-block rounded-lg border border-borda px-3 py-1 text-[12px] text-fantasma">
               Arquivado
             </p>
           )}

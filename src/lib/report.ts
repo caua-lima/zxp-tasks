@@ -1,5 +1,6 @@
 import { Board, ScheduleBlock, Task } from "./types";
-import { FatiaDeConcorrencia, elapsedMs, plannedMs, tempoPorConcorrencia, wallClockMs } from "./schedule";
+import { elapsedMs, plannedMs } from "./schedule";
+import { FatiaDeConcorrencia, tempoDoPeriodo } from "./tempo";
 import { addDaysISO, localDayOf, todayISO } from "./date-utils";
 
 /**
@@ -28,20 +29,13 @@ export interface DiaDoRelatorio {
   date: string;
   /** Só blocos de trabalho — intervalo tem seu próprio total. */
   plannedMs: number;
-  elapsedMs: number;
-  /**
-   * Tempo de RELÓGIO do dia — a união dos intervalos, não a soma das
-   * durações. Existe separado de `elapsedMs` porque os dois respondem
-   * perguntas diferentes: `elapsedMs` é "quanto foi dedicado" (soma, conta
-   * em dobro de propósito quando duas tarefas rodam juntas) e `relogioMs` é
-   * "quanto tempo do dia isso ocupou de verdade" — a base certa pra uma
-   * média por dia que não infla sozinha por causa de cronômetros paralelos.
-   */
+  /** Tempo de RELÓGIO do dia: cada minuto uma vez, tenha quantos cronômetros tiver. */
   relogioMs: number;
-  /**
-   * O `relogioMs` do dia repartido por quantos cronômetros estavam ligados em
-   * cada instante — some `ms` e você tem o `relogioMs` de volta.
-   */
+  /** Parte de `relogioMs` reconstruída de registro antigo, sem medição. */
+  estimadoMs: number;
+  /** Informado sem horário ("Já fiz"). Não está dentro de `relogioMs`. */
+  semHorarioMs: number;
+  /** O `relogioMs` repartido por quantos cronômetros corriam em cada instante. */
   concorrencia: FatiaDeConcorrencia[];
   intervaloMs: number;
   blocosFeitos: number;
@@ -58,8 +52,9 @@ export interface Relatorio {
   ate: string;
   dias: DiaDoRelatorio[];
   totalPlanejadoMs: number;
-  totalTrabalhadoMs: number;
   totalRelogioMs: number;
+  totalEstimadoMs: number;
+  totalSemHorarioMs: number;
   /** Soma das fatias de cada dia do período, por nível de concorrência. */
   concorrencia: FatiaDeConcorrencia[];
   totalIntervaloMs: number;
@@ -72,15 +67,8 @@ export interface Relatorio {
   melhorDia: DiaDoRelatorio | null;
 }
 
-function somarConcorrencia(porDia: FatiaDeConcorrencia[][]): FatiaDeConcorrencia[] {
-  const total = new Map<number, number>();
-  for (const dia of porDia) {
-    for (const { nivel, ms } of dia) total.set(nivel, (total.get(nivel) ?? 0) + ms);
-  }
-  return [...total.entries()]
-    .map(([nivel, ms]) => ({ nivel, ms }))
-    .sort((a, b) => a.nivel - b.nivel);
-}
+/** Tudo que a pessoa fez no dia, medido ou informado. Pra comparar um dia com outro. */
+export const feitoNoDia = (d: Pick<DiaDoRelatorio, "relogioMs" | "semHorarioMs">) => d.relogioMs + d.semHorarioMs;
 
 function diasDoIntervalo(de: string, ate: string): string[] {
   const dias: string[] = [];
@@ -106,9 +94,10 @@ function ehVirada(block: ScheduleBlock): boolean {
 export function montarRelatorio(
   board: Board,
   de: string,
-  ate: string = todayISO()
+  ate: string = todayISO(),
+  agora: number = Date.now()
 ): Relatorio {
-  const agora = Date.now();
+  const tempo = tempoDoPeriodo(board.schedule, de, ate, agora);
   const dias = diasDoIntervalo(de, ate);
   const dentroDoPeriodo = new Set(dias);
 
@@ -136,9 +125,10 @@ export function montarRelatorio(
     return {
       date,
       plannedMs: trabalho.reduce((soma, b) => soma + plannedMs(b), 0),
-      elapsedMs: trabalho.reduce((soma, b) => soma + elapsedMs(b, agora), 0),
-      relogioMs: wallClockMs(trabalho, agora),
-      concorrencia: tempoPorConcorrencia(trabalho, agora),
+      relogioMs: tempo.porDia.get(date)?.relogioMs ?? 0,
+      estimadoMs: tempo.porDia.get(date)?.estimadoMs ?? 0,
+      semHorarioMs: tempo.porDia.get(date)?.semHorarioMs ?? 0,
+      concorrencia: tempo.porDia.get(date)?.concorrencia ?? [],
       intervaloMs: intervalos.reduce((soma, b) => soma + elapsedMs(b, agora), 0),
       blocosFeitos: trabalho.filter((b) => b.completedAt).length,
       blocosNaoFeitos: trabalho.filter((b) => b.skippedAt).length,
@@ -159,22 +149,21 @@ export function montarRelatorio(
 
   // Melhor dia pelo relógio, não pela soma: um dia de 4h com três cronômetros
   // ligados juntos ganharia de um de 9h de trabalho seguido.
-  const comTrabalho = linhas.filter((d) => d.relogioMs > 0);
+  const comTrabalho = linhas.filter((d) => feitoNoDia(d) > 0);
   const melhorDia =
     comTrabalho.length === 0
       ? null
-      : comTrabalho.reduce((a, b) => (b.relogioMs > a.relogioMs ? b : a));
+      : comTrabalho.reduce((a, b) => (feitoNoDia(b) > feitoNoDia(a) ? b : a));
 
   return {
     de,
     ate,
     dias: linhas,
     totalPlanejadoMs: soma((d) => d.plannedMs),
-    totalTrabalhadoMs: soma((d) => d.elapsedMs),
-    totalRelogioMs: soma((d) => d.relogioMs),
-    // Dias diferentes nunca se sobrepõem, então somar fatia a fatia por nível
-    // é exato — não precisa varrer o período inteiro de novo.
-    concorrencia: somarConcorrencia(linhas.map((d) => d.concorrencia)),
+    totalRelogioMs: tempo.relogioMs,
+    totalEstimadoMs: tempo.estimadoMs,
+    totalSemHorarioMs: tempo.semHorarioMs,
+    concorrencia: tempo.concorrencia,
     totalIntervaloMs: soma((d) => d.intervaloMs),
     blocosFeitos: soma((d) => d.blocosFeitos),
     blocosNaoFeitos: soma((d) => d.blocosNaoFeitos),
@@ -202,40 +191,4 @@ export function tarefasConcluidasNoPeriodo(
     .map((t) => ({ task: t, dia: localDayOf(t.completedAt!) }))
     .filter((x) => x.dia >= de && x.dia <= ate)
     .sort((a, b) => (b.task.completedAt! < a.task.completedAt! ? -1 : 1));
-}
-
-export interface TempoDeProjeto {
-  topicId: string | null;
-  elapsedMs: number;
-}
-
-/**
- * Onde o tempo do período foi parar, por projeto, do maior pro menor.
- *
- * Blocos sem projeto entram como `topicId: null` em vez de sumir — esconder
- * o tempo solto faria a soma das fatias não bater com o total da semana, e
- * um gráfico que não fecha é pior que nenhum gráfico.
- *
- * Intervalo fica de fora: café não é trabalho de projeto nenhum.
- */
-export function tempoPorProjeto(
-  board: Board,
-  de: string,
-  ate: string = todayISO()
-): TempoDeProjeto[] {
-  const agora = Date.now();
-  const soma = new Map<string | null, number>();
-
-  for (const b of board.schedule) {
-    if (b.isBreak) continue;
-    if (b.date < de || b.date > ate) continue;
-    const gasto = elapsedMs(b, agora);
-    if (gasto <= 0) continue;
-    const chave = b.topicId ?? null;
-    soma.set(chave, (soma.get(chave) ?? 0) + gasto);
-  }
-
-  return [...soma.entries()]
-    .map(([topicId, elapsedMs]) => ({ topicId, elapsedMs }))
-    .sort((a, b) => b.elapsedMs - a.elapsedMs);
 }

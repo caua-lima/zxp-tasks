@@ -1,5 +1,5 @@
 import { Board } from "./types";
-import { createRecurringTask } from "./recurrence";
+import { createRecurringTask, idDaProximaOcorrencia } from "./recurrence";
 import { aplicarConclusaoNasMetas } from "./metas";
 
 /**
@@ -17,15 +17,15 @@ import { aplicarConclusaoNasMetas } from "./metas";
  * Idempotente: tarefa já concluída não é reprocessada (não gera segunda
  * ocorrência, não regrava a data de conclusão).
  *
- * `gerarId` é injetado (não `uuid()` direto) pra continuar pura e testável
- * sem precisar mockar geração de id aleatório.
+ * O id da próxima sai do id desta (`idDaProximaOcorrencia`): a mesma conclusão
+ * vista por dois aparelhos cria uma ocorrência só.
  */
 export function concluirTarefaNoBoard(
   board: Board,
   taskId: string,
   nowIso: string,
   dia: string,
-  gerarId: () => string
+  gerarId: () => string = () => idDaProximaOcorrencia(taskId)
 ): Board {
   const alvo = board.tasks.find((t) => t.id === taskId);
   if (!alvo || alvo.status === "done") return board;
@@ -45,7 +45,7 @@ export function concluirTarefaNoBoard(
 
   if (deveGerarProxima) {
     const proxima = createRecurringTask(alvo, gerarId(), nowIso);
-    if (proxima) tasks.push(proxima);
+    if (proxima && !tasks.some((t) => t.id === proxima.id)) tasks.push(proxima);
   }
 
   return aplicarConclusaoNasMetas({ ...board, tasks }, [taskId], dia);

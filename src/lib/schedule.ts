@@ -1,7 +1,7 @@
-import { Board, ScheduleBlock, Sessao } from "./types";
+import { Board, ScheduleBlock } from "./types";
 import { aplicarMetasDoBloco } from "./metas";
 import { concluirTarefaNoBoard } from "./task-completion";
-import { todayISO } from "./date-utils";
+import { localDayOf } from "./date-utils";
 
 export const MINUTE_MS = 60_000;
 
@@ -57,10 +57,11 @@ export function listarBlocosEmEspera(blocks: ScheduleBlock[], dia: string): Sche
  * fechar o app, bloquear o celular ou recarregar a página.
  */
 export function elapsedMs(block: ScheduleBlock, now: number = Date.now()): number {
-  const running = isRunning(block) ? now - new Date(block.startedAt!).getTime() : 0;
+  const running = isRunning(block) ? now - Date.parse(block.startedAt!) : 0;
   // Relógio do sistema pode andar pra trás (ajuste de fuso/NTP) e gerar
-  // trecho negativo; nunca deixar o total encolher por causa disso.
-  return block.accumulatedMs + Math.max(0, running);
+  // trecho negativo; nunca deixar o total encolher por causa disso. Início
+  // ilegível daria NaN, e um NaN contamina todo total em que entra.
+  return block.accumulatedMs + (running > 0 ? running : 0);
 }
 
 /** Tempo combinado. Zero quando o bloco é de tempo livre — nada foi combinado. */
@@ -102,8 +103,10 @@ export function startBlock(
   now: string = new Date().toISOString()
 ): ScheduleBlock {
   if (isRunning(block)) return block;
-  // Startar um bloco já concluído reabre — o tempo acumulado é preservado.
-  return { ...block, startedAt: now, completedAt: undefined };
+  // Startar um bloco encerrado reabre — o tempo acumulado é preservado. TODA
+  // marca de encerramento sai: com `parkedAt` sobrando, o bloco ganhava início
+  // mas não corria, e a tela anunciava um cronômetro que não existia.
+  return { ...reopenBlock(block), startedAt: now };
 }
 
 export function pauseBlock(
@@ -136,7 +139,13 @@ export function completeBlock(
   const frozen = pauseBlock(block, new Date(nowIso).getTime());
   // Concluir depois de ter marcado "não fiz" limpa a marca: o bloco não
   // pode estar nos dois estados ao mesmo tempo.
-  return { ...frozen, completedAt: block.completedAt ?? nowIso, skippedAt: undefined };
+  return {
+    ...frozen,
+    completedAt: block.completedAt ?? nowIso,
+    skippedAt: undefined,
+    parkedAt: undefined,
+    resumedAt: undefined,
+  };
 }
 
 /**
@@ -269,6 +278,10 @@ export function resetBlock(block: ScheduleBlock): ScheduleBlock {
 
 export interface ScheduleTotals {
   plannedMs: number;
+  /**
+   * Soma crua dos cronômetros, em que o mesmo minuto entra uma vez por tarefa
+   * ligada. NÃO é quanto a pessoa trabalhou — pra isso, `tempo.ts`.
+   */
   elapsedMs: number;
   doneCount: number;
   /** Encerrados sem terem sido feitos. */
@@ -306,144 +319,6 @@ export function scheduleTotals(
     runningId: runningIds[0] ?? null,
     runningIds,
   };
-}
-
-/**
- * Todos os trechos em que o bloco esteve ligado, incluindo o que está
- * rodando agora (se estiver).
- *
- * Bloco de antes deste campo existir não tem `sessions` registrada — vira
- * UMA sessão aproximada, do tamanho do que já está em `accumulatedMs`,
- * ancorada no que se sabe de mais concreto (o próprio `sessions[0]`, ou o
- * início do trecho atual, ou o instante do desfecho). Não é exata (um bloco
- * antigo pausado várias vezes vira um intervalo só), mas nunca finge um
- * relógio mais preciso do que o dado disponível permite — e não é pior do
- * que a soma simples que existia antes deste recurso.
- */
-export function allSessions(block: ScheduleBlock, now: number = Date.now()): Sessao[] {
-  const registradas = block.sessions ?? [];
-  const emAndamento: Sessao[] = isRunning(block)
-    ? [{ start: block.startedAt!, end: new Date(now).toISOString() }]
-    : [];
-
-  const duracao = (s: Sessao) =>
-    Math.max(0, new Date(s.end).getTime() - new Date(s.start).getTime());
-  // Só as sessões FECHADAS entram nessa soma. `accumulatedMs` só junta o que
-  // já foi pausado (ver `elapsedMs`) — o trecho em andamento nunca fez parte
-  // dele. Incluir `emAndamento` aqui subtraía o mesmo tempo duas vezes e
-  // escondia parte do acumulado de um bloco legado que estivesse rodando.
-  const somaFechada = registradas.reduce((soma, s) => soma + duracao(s), 0);
-  const faltante = block.accumulatedMs - somaFechada;
-  if (faltante <= 0) return [...registradas, ...emAndamento];
-
-  const ancora = registradas[0]?.start ?? block.completedAt ?? block.skippedAt ??
-    block.parkedAt ?? emAndamento[0]?.start;
-  if (!ancora) return [...registradas, ...emAndamento];
-
-  const aproximada: Sessao = {
-    start: new Date(new Date(ancora).getTime() - faltante).toISOString(),
-    end: ancora,
-  };
-  return [aproximada, ...registradas, ...emAndamento];
-}
-
-/**
- * Tempo de RELÓGIO de um conjunto de blocos — a união dos intervalos, não a
- * soma das durações. Duas tarefas de 3h rodando juntas viram 3h aqui, nunca
- * 6h; é essa diferença que faz a média diária dizer a verdade quando existe
- * mais de um cronômetro ligado ao mesmo tempo (`settings.parallelTimers`).
- * Intervalo (`isBreak`) fica de fora, como em todo outro total do dia.
- */
-export function wallClockMs(blocks: ScheduleBlock[], now: number = Date.now()): number {
-  const intervalos = blocks
-    .filter((b) => !b.isBreak)
-    .flatMap((b) => allSessions(b, now))
-    .map((s) => [new Date(s.start).getTime(), new Date(s.end).getTime()] as const)
-    .filter(([inicio, fim]) => fim > inicio)
-    .sort((a, b) => a[0] - b[0]);
-
-  let total = 0;
-  let inicioAtual: number | null = null;
-  let fimAtual = 0;
-  for (const [inicio, fim] of intervalos) {
-    if (inicioAtual === null) {
-      inicioAtual = inicio;
-      fimAtual = fim;
-    } else if (inicio <= fimAtual) {
-      fimAtual = Math.max(fimAtual, fim);
-    } else {
-      total += fimAtual - inicioAtual;
-      inicioAtual = inicio;
-      fimAtual = fim;
-    }
-  }
-  if (inicioAtual !== null) total += fimAtual - inicioAtual;
-  return total;
-}
-
-/** Quanto tempo de relógio houve com exatamente N cronômetros ligados. */
-export interface FatiaDeConcorrencia {
-  /** Quantos blocos estavam rodando ao mesmo tempo: 1 = sozinho, 2 = dupla… */
-  nivel: number;
-  ms: number;
-}
-
-/**
- * Divide o tempo de relógio pelo número de cronômetros ligados em cada
- * instante.
- *
- * Seis horas com duas tarefas ligadas juntas são SEIS horas de vida, não
- * doze — a soma simples (`elapsedMs` de cada bloco) conta o mesmo minuto uma
- * vez por tarefa e infla o dia. Mas dizer só "6h" também esconde algo real:
- * essas 6h foram divididas entre duas coisas. Por isso a quebra por nível,
- * em vez de um número só.
- *
- * A soma de `ms` de todas as fatias é o tempo de relógio (`wallClockMs`); a
- * soma de `nivel * ms` é a soma simples por bloco. Intervalo (`isBreak`) fica
- * de fora, como em todo outro total do dia.
- */
-export function tempoPorConcorrencia(
-  blocks: ScheduleBlock[],
-  now: number = Date.now()
-): FatiaDeConcorrencia[] {
-  const eventos: { t: number; delta: number }[] = [];
-  for (const bloco of blocks) {
-    if (bloco.isBreak) continue;
-    for (const s of allSessions(bloco, now)) {
-      const inicio = new Date(s.start).getTime();
-      const fim = new Date(s.end).getTime();
-      if (!(fim > inicio)) continue;
-      eventos.push({ t: inicio, delta: 1 });
-      eventos.push({ t: fim, delta: -1 });
-    }
-  }
-  // Empate no mesmo instante: fecha antes de abrir. Um bloco que termina
-  // 14:00 e outro que começa 14:00 são sequência, não sobreposição.
-  eventos.sort((a, b) => a.t - b.t || a.delta - b.delta);
-
-  const porNivel = new Map<number, number>();
-  let ativos = 0;
-  let anterior = 0;
-  for (const { t, delta } of eventos) {
-    if (ativos > 0 && t > anterior) {
-      porNivel.set(ativos, (porNivel.get(ativos) ?? 0) + (t - anterior));
-    }
-    ativos += delta;
-    anterior = t;
-  }
-
-  return [...porNivel.entries()]
-    .filter(([, ms]) => ms > 0)
-    .map(([nivel, ms]) => ({ nivel, ms }))
-    .sort((a, b) => a.nivel - b.nivel);
-}
-
-const NOME_DO_NIVEL = ["", "", "duas", "três", "quatro", "cinco", "seis"];
-
-/** "sozinho numa tarefa", "em duas ao mesmo tempo"… */
-export function rotuloDeConcorrencia(nivel: number): string {
-  if (nivel <= 1) return "sozinho numa tarefa";
-  return `em ${NOME_DO_NIVEL[nivel] ?? nivel} ao mesmo tempo`;
 }
 
 export function blocksOfDay(blocks: ScheduleBlock[], date: string): ScheduleBlock[] {
@@ -490,8 +365,25 @@ export function completedBlockData(minutosGastos: number, nowIso: string) {
 }
 
 /**
+ * Instante em que o bloco rodando bate no teto do projeto, ou `null` sem teto.
+ *
+ * Quem continuou depois de já ter batido (`limiteDesdeMs`) tem o teto contado
+ * dali em diante; o que foi feito antes não consome a janela nova.
+ */
+export function instanteDoLimite(block: ScheduleBlock, minutos: number | undefined): number | null {
+  if (!minutos || !isRunning(block)) return null;
+  const inicio = Date.parse(block.startedAt!);
+  if (Number.isNaN(inicio)) return null;
+  const usado = Math.max(0, block.accumulatedMs - (block.limiteDesdeMs ?? 0));
+  return inicio + Math.max(0, minutos * MINUTE_MS - usado);
+}
+
+/**
  * Fecha sozinho um bloco que passou do teto de tempo do PROJETO — "pedido de
  * agência não passa de 30 min, se chegou lá é porque esqueci de concluir".
+ *
+ * Fecha NO INSTANTE do teto, não no da checagem: com o app suspenso por três
+ * horas, as três horas entrariam como trabalho que ninguém fez.
  *
  * Só bloco de trabalho (não intervalo) rodando de verdade entra na checagem;
  * sem `topicId` não há de onde ler o teto. Idempotente como
@@ -499,31 +391,31 @@ export function completedBlockData(minutosGastos: number, nowIso: string) {
  */
 export function autoConcluirBlocos(
   board: Board,
-  now: number = Date.now(),
-  gerarId: () => string = () => crypto.randomUUID()
+  now: number = Date.now()
 ): { board: Board; mudou: boolean } {
-  const nowIso = new Date(now).toISOString();
-  const dia = todayISO();
   let atual = board;
   let mudou = false;
 
   for (const block of board.schedule) {
-    if (block.isBreak || !block.topicId || !isRunning(block)) continue;
-    const limite = atual.topics.find((t) => t.id === block.topicId)?.autoCompleteMinutes;
-    if (!limite || elapsedMs(block, now) < limite * MINUTE_MS) continue;
+    if (block.isBreak || !block.topicId) continue;
+    const limite = board.topics.find((t) => t.id === block.topicId)?.autoCompleteMinutes;
+    const fim = instanteDoLimite(block, limite);
+    if (fim === null || fim > now) continue;
 
     mudou = true;
+    const fimIso = new Date(fim).toISOString();
+    const dia = localDayOf(fimIso);
     atual = {
       ...atual,
-      schedule: atual.schedule.map((x) => (x.id === block.id ? completeBlock(x, nowIso) : x)),
+      schedule: atual.schedule.map((x) => (x.id === block.id ? completeBlock(x, fimIso) : x)),
     };
     // Mesma função de conclusão dos outros caminhos — sem isso, uma tarefa
     // recorrente concluída sozinha por tempo nunca gerava a próxima.
-    if (block.taskId) atual = concluirTarefaNoBoard(atual, block.taskId, nowIso, dia, gerarId);
+    if (block.taskId) atual = concluirTarefaNoBoard(atual, block.taskId, fimIso, dia);
     atual = aplicarMetasDoBloco(atual, block, dia);
   }
 
-  return mudou ? { board: atual, mudou } : { board, mudou };
+  return { board: atual, mudou };
 }
 
 /** Minutos padrão de um intervalo — o "10 minutinhos off". */

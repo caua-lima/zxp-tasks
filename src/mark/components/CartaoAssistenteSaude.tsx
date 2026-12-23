@@ -98,7 +98,7 @@ export function CartaoAssistenteSaude({
           </div>
         ) : apagando === "feito" ? (
           <p role="status" className="text-[13px] text-sucesso">
-            Dados de saúde apagados e uso pelo assistente desligado. ✓
+            Dados de saúde apagados e uso pelo assistente desligado.
           </p>
         ) : (
           <button

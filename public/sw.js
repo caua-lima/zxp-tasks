@@ -3,7 +3,7 @@
 // dia exista sob esta mesma origem (o Cache API já é isolado por origem,
 // mas nada garante que só este service worker cria caches aqui).
 const PREFIX = "zxp-tasks-";
-const CACHE = PREFIX + "v7";
+const CACHE = PREFIX + "v8";
 /**
  * Páginas de marcos vêm prontas do servidor, com dado de saúde dentro. Ficam
  * num cache separado pra que sair da conta consiga apagar só elas.

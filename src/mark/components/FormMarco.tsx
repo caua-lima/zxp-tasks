@@ -299,7 +299,7 @@ export function FormMarco() {
         <section className="space-y-2.5">
           <Secao
             titulo="Quanto isso te custava?"
-            acao={<span className="text-[11px] text-fantasma">opcional</span>}
+            acao={<span className="text-[12px] text-fantasma">opcional</span>}
             className="mb-0"
           />
           <div className="grid grid-cols-2 gap-2.5">

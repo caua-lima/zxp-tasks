@@ -1,6 +1,6 @@
 /**
- * Pilha dos diálogos empilháveis abertos no momento (Modal, CommandPalette),
- * do mais antigo ao mais recente — só o do topo deve reagir a Escape/Tab.
+ * Pilha das camadas abertas no momento (diálogo, paleta, menu, gaveta, modo
+ * foco), da mais antiga à mais recente — só a do topo reage a Escape e Tab.
  *
  * `stopPropagation` sozinho não resolve isso: dois listeners de `keydown`
  * presos direto no `document` não têm relação de ancestralidade entre si,
@@ -18,4 +18,9 @@ export function sairDaPilha(id: symbol) {
 
 export function souOTopoDaPilha(id: symbol) {
   return pilha[pilha.length - 1] === id;
+}
+
+/** Com algo por cima, os atalhos globais ficam quietos. */
+export function temCamadaAberta() {
+  return pilha.length > 0;
 }

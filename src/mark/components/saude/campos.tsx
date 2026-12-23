@@ -50,7 +50,7 @@ export function Escala({
           </button>
         ))}
       </div>
-      <div className="mt-1 flex justify-between text-[11.5px] text-apagado">
+      <div className="mt-1 flex justify-between text-[12px] text-apagado">
         <span>1 = {pontas[0]}</span>
         <span>5 = {pontas[1]}</span>
       </div>
@@ -79,7 +79,7 @@ export function Opcoes<T extends string>({
             type="button"
             aria-pressed={valor === o.id}
             onClick={() => aoMudar(valor === o.id ? null : o.id)}
-            className={`rounded-full border px-3.5 py-2 text-[13.5px] transition-colors ${
+            className={`min-h-11 rounded-xl border px-3.5 text-[14px] transition-colors ${
               valor === o.id ? "border-brand bg-brand/15 text-brand" : "border-borda bg-white/[0.03] text-suave active:bg-white/[0.08]"
             }`}
           >

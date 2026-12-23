@@ -44,7 +44,7 @@ export function CartaoTratamento({ t, hoje }: { t: TratamentoUI; hoje: string })
     <section className="cartao p-5" aria-label={`Tratamento: ${t.nome}`}>
       <Link href={href} className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[12px] font-semibold tracking-[0.12em] text-brand uppercase">Tratamento</p>
+          <p className="text-[12px] font-semibold text-brand">Tratamento</p>
           <p className="mt-1 truncate text-[17px] font-semibold">{t.nome}</p>
           <p className="mt-0.5 text-[13px] text-apagado">
             desde {diaCurto(t.inicio)}

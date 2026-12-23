@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Cronometro } from "@/mark/components/Cronometro";
 import { Respiracao } from "@/mark/components/Respiracao";
-import { Brilho, Icone } from "@/mark/components/ui";
+import { Icone } from "@/mark/components/ui";
 import { duracaoExtenso } from "@/mark/lib/formato";
 
 export type Msg = { id: string; papel: "user" | "assistant"; conteudo: string };
@@ -145,13 +145,12 @@ export function Chat({ inicial, situacao }: { inicial: Msg[]; situacao: Situacao
       {/* O número fica à vista o tempo todo — é o argumento mais forte que existe. */}
       {situacao.cicloInicio && (
         <div className="cartao relative mb-3 flex items-center gap-3 overflow-hidden px-4 py-3.5">
-          <Brilho className="-top-12 -left-8 size-40" />
           <Icone tamanho="sm">{situacao.emoji}</Icone>
           <div className="relative min-w-0 flex-1">
             <div className="text-[15px] font-semibold">
               <Cronometro desde={situacao.cicloInicio} tamanho="medio" />
             </div>
-            <p className="truncate text-[11.5px] text-apagado">
+            <p className="truncate text-[12px] text-apagado">
               {situacao.sufixo}
               {situacao.proximoTitulo && situacao.proximoFaltaMs !== null
                 ? ` · ${situacao.proximoTitulo} em ${duracaoExtenso(situacao.proximoFaltaMs)}`
@@ -197,7 +196,7 @@ export function Chat({ inicial, situacao }: { inicial: Msg[]; situacao: Situacao
         {!respirando && (
           <button
             onClick={() => setRespirando(true)}
-            className="flex items-center gap-1.5 rounded-full border border-brand/30 bg-brand/10 px-3.5 py-2 text-[13px] font-medium text-brand transition-colors active:bg-brand/20"
+            className="botao botao-menor"
           >
             <span>🫁</span>
             Respirar 4-7-8
@@ -208,7 +207,7 @@ export function Chat({ inicial, situacao }: { inicial: Msg[]; situacao: Situacao
             <button
               key={s}
               onClick={() => enviar(s)}
-              className="rounded-full border border-borda bg-white/[0.04] px-3.5 py-2 text-[13px] text-suave transition-colors active:bg-white/[0.08]"
+              className="botao botao-menor font-normal"
             >
               {s}
             </button>
@@ -216,7 +215,7 @@ export function Chat({ inicial, situacao }: { inicial: Msg[]; situacao: Situacao
       </div>
 
       {/* barra de escrita, colada acima da tab bar */}
-      <div className="base-barra sticky bottom-0 -mx-5 mt-4 border-t border-white/8 bg-fundo/90 px-5 pt-3 backdrop-blur-xl">
+      <div className="base-barra sticky bottom-0 -mx-5 mt-4 border-t border-white/8 bg-fundo px-5 pt-3">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -246,7 +245,7 @@ export function Chat({ inicial, situacao }: { inicial: Msg[]; situacao: Situacao
           <button
             type="submit"
             disabled={!texto.trim() || ocupado}
-            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand text-brand-ink transition-opacity disabled:opacity-30"
+            className="botao botao-primario botao-icone"
             aria-label="Enviar"
           >
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -266,7 +265,7 @@ function Balao({ papel, texto }: { papel: "user" | "assistant"; texto: string })
       <div
         className={`max-w-[85%] rounded-3xl px-4 py-3 text-[15px] leading-relaxed whitespace-pre-wrap ${
           meu
-            ? "rounded-br-md bg-brand text-brand-ink shadow-lg shadow-brand/20"
+            ? "rounded-br-md bg-brand text-brand-ink"
             : "rounded-bl-md border border-borda bg-superficie/80 text-tinta"
         }`}
       >

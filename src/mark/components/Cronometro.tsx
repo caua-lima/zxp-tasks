@@ -154,7 +154,7 @@ export function RegressivaHeroi({ ate }: { ate: string | Date }) {
         <p className="numeros font-display text-[64px] leading-[0.85] font-extrabold text-brand">
           {d}
         </p>
-        <p className="mt-1.5 text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+        <p className="mt-1.5 text-[13px] text-apagado">
           {d === 1 ? "dia" : "dias"}
         </p>
       </div>
@@ -199,7 +199,7 @@ function Bloco({ valor, rotulo, forte }: { valor: number; rotulo: string; forte?
       >
         {forte ? valor : String(valor).padStart(2, "0")}
       </span>
-      <span className="mt-1 text-[11px] uppercase tracking-wide text-apagado">{rotulo}</span>
+      <span className="mt-1 text-[12px]  text-apagado">{rotulo}</span>
     </div>
   );
 }

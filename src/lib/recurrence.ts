@@ -1,3 +1,4 @@
+import { v5 as uuidv5 } from "uuid";
 import { Recurrence, Task } from "./types";
 import { addDaysISO, localDayOf, todayISO } from "./date-utils";
 
@@ -119,4 +120,14 @@ export function describeRecurrence(recurrence: Recurrence): string {
 /** Data de referência padrão para uma nova recorrência sem prazo definido. */
 export function defaultRecurrenceStart(): string {
   return todayISO();
+}
+
+const NAMESPACE = "7d0b7a0e-6f0c-4c1e-9a55-3f6f0f5b8a21";
+
+/**
+ * Id da ocorrência seguinte, derivado do id desta. Dois aparelhos sem internet
+ * concluindo a mesma tarefa criam a MESMA próxima, em vez de uma cada.
+ */
+export function idDaProximaOcorrencia(taskId: string): string {
+  return uuidv5(taskId, NAMESPACE);
 }

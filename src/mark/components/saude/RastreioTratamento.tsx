@@ -195,7 +195,7 @@ function Contador({ valor, rotulo, detalhe }: { valor: string; rotulo: string; d
     <div className="rounded-2xl border border-borda bg-white/[0.03] p-3.5">
       <p className="numeros text-[26px] leading-none font-semibold">{valor}</p>
       <p className="mt-1.5 text-[12.5px] leading-snug text-suave">{rotulo}</p>
-      {detalhe && <p className="mt-0.5 text-[11.5px] leading-snug text-apagado">{detalhe}</p>}
+      {detalhe && <p className="mt-0.5 text-[12px] leading-snug text-apagado">{detalhe}</p>}
     </div>
   );
 }
@@ -433,7 +433,7 @@ function Ativo({ t, hoje }: { t: TratamentoUI; hoje: string }) {
             }
           }}
         >
-          {copiado ? "Copiado ✓" : "Copiar"}
+          {copiado ? "Copiado" : "Copiar"}
         </Botao>
       </details>
 

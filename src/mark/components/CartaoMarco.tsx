@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Brilho, Icone, IconeLapis, Progresso } from "@/mark/components/ui";
+import { Icone as Traco } from "@/components/ui/Icone";
+import { Icone, Progresso } from "@/mark/components/ui";
 import { preset, situacao, DIA } from "@/mark/lib/habitos";
 import { duracao, impacto, reais, rotuloMs } from "@/mark/lib/formato";
 
@@ -71,7 +72,7 @@ function TempoHeroi({ desde }: { desde: string }) {
         <p className="numeros font-display text-[56px] leading-[0.85] font-extrabold text-brand">
           {valor}
         </p>
-        <p className="mt-1.5 text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+        <p className="mt-1.5 text-[13px] text-apagado">
           {rotulo}
         </p>
       </div>
@@ -104,10 +105,9 @@ export function CartaoMarco({ marco, agora }: { marco: MarcoResumo; agora: numbe
     <Link
       href={`/marcos/${marco.id}`}
       className={`cartao relative block overflow-hidden p-5 transition-colors active:bg-white/[0.04] ${
-        inicio ? "border-brand/30 shadow-[0_0_40px_-14px_var(--color-brand)]" : ""
+        inicio ? "border-brand/30" : ""
       }`}
     >
-      <Brilho />
 
       <div className="relative">
         <div className="flex items-start justify-between gap-3">
@@ -121,7 +121,7 @@ export function CartaoMarco({ marco, agora }: { marco: MarcoResumo; agora: numbe
             </div>
           </div>
           {/* reserva o espaço do selo e do lápis, que ficam fora do Link */}
-          <span aria-hidden className="w-[88px] shrink-0" />
+          <span aria-hidden className="w-[104px] shrink-0" />
         </div>
 
         <div className="mt-5">
@@ -172,15 +172,15 @@ export function CartaoMarco({ marco, agora }: { marco: MarcoResumo; agora: numbe
     {/* Fora do Link: <a> dentro de <a> é inválido e o toque iria pro lugar errado.
         O contêiner deixa o toque passar para o cartão; só o lápis o captura. */}
     <div className="pointer-events-none absolute top-5 right-5 flex items-center gap-2">
-      <span className="numeros rounded-full bg-white/6 px-2.5 py-1 text-[11px] font-medium text-suave">
+      <span className="numeros rounded-lg bg-white/6 px-2.5 py-1 text-[12px] font-medium text-suave">
         {atingidos.length}/{p.marcos.length}
       </span>
       <Link
         href={`/marcos/${marco.id}?editar=1`}
         aria-label={`Editar ${marco.titulo}`}
-        className="pointer-events-auto flex size-8 items-center justify-center rounded-full border border-borda bg-white/[0.04] text-suave transition-colors active:bg-white/[0.1]"
+        className="pointer-events-auto botao botao-icone text-suave"
       >
-        <IconeLapis className="size-3.5" />
+        <Traco nome="editar" tamanho={18} />
       </Link>
     </div>
     </div>

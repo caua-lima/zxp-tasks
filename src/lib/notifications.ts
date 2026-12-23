@@ -18,7 +18,13 @@
  * salvo no bloco.
  */
 
-const TAG_INICIO = "zxp-bloco-rodando";
+/**
+ * Uma etiqueta por bloco: com dois cronômetros ligados, o aviso de um não
+ * substitui nem apaga o do outro. O fim usa a mesma do início porque é a
+ * continuação do mesmo cartão.
+ */
+const PREFIXO_DO_BLOCO = "zxp-bloco-";
+export const etiquetaDoBloco = (blocoId: string) => `${PREFIXO_DO_BLOCO}${blocoId}`;
 
 export type EstadoNotificacao =
   /** O navegador não tem a API — no iPhone, isso quer dizer "abra pelo ícone". */
@@ -110,7 +116,6 @@ async function mostrar(
 const BASE: NotificationOptions = {
   icon: "/manifest-icon-192",
   badge: "/manifest-icon-192",
-  tag: TAG_INICIO,
 };
 
 function horario(instante: number): string {
@@ -120,18 +125,23 @@ function horario(instante: number): string {
   });
 }
 
-/** `restanteMs` é quanto falta do bloco a partir de agora. */
+/** Texto do aviso de início. `fimMs` nulo = tempo livre, sem hora a prometer. */
+export function textoDoInicio(minutos: number, fimMs: number | null, agoraMs: number): string {
+  if (fimMs === null) return "Em andamento, sem tempo definido.";
+  if (fimMs <= agoraMs) return `Em andamento. Os ${minutos} min planejados já passaram.`;
+  return `Tarefa de ${minutos} min em andamento. Termina às ${horario(fimMs)}.`;
+}
+
 export function avisarInicio(
-  titulo: string,
-  minutos: number,
-  restanteMs: number,
+  bloco: { blocoId: string; titulo: string; minutos: number; fimMs: number | null },
   permissao?: EstadoNotificacao
 ): void {
   void mostrar(
-    `▶ ${titulo}`,
+    `▶ ${bloco.titulo}`,
     {
       ...BASE,
-      body: `Tarefa de ${minutos} min iniciada. Termina às ${horario(Date.now() + restanteMs)}.`,
+      tag: etiquetaDoBloco(bloco.blocoId),
+      body: textoDoInicio(bloco.minutos, bloco.fimMs, Date.now()),
       // Sem som: começar a trabalhar não é um alarme.
       silent: true,
     },
@@ -139,20 +149,15 @@ export function avisarInicio(
   );
 }
 
-/** Bloco sem tempo combinado: não há hora de fim a prometer. */
-export function avisarInicioLivre(titulo: string, permissao?: EstadoNotificacao): void {
-  void mostrar(
-    `▶ ${titulo}`,
-    { ...BASE, body: "Em andamento, sem tempo definido.", silent: true },
-    permissao
-  );
-}
-
-export function avisarFim(titulo: string, minutos: number): void {
+function avisarFim(blocoId: string, titulo: string, minutos: number): void {
   void mostrar(`⏱ ${titulo}`, {
     ...BASE,
+    tag: etiquetaDoBloco(blocoId),
+    // Troca o cartão de início pelo de fim, e desta vez chama a atenção: sem
+    // `renotify`, substituir um aviso silencioso continua silencioso.
+    renotify: true,
     body: `Os ${minutos} min planejados acabaram.`,
-  });
+  } as NotificationOptions);
 }
 
 /**
@@ -186,26 +191,42 @@ export function avisarTeste(permissao?: EstadoNotificacao): void {
   );
 }
 
-/** Tira o aviso de "em andamento" da central — ao pausar ou concluir. */
-export function limparAvisoDeInicio(): void {
-  if (!suportado()) return;
+/** Tira da central o aviso de um bloco — ao pausar ou concluir. */
+export function limparAvisoDoBloco(blocoId: string): void {
+  fecharAvisos((tag) => tag === etiquetaDoBloco(blocoId));
+}
+
+/** Avisos de blocos que já não correm, deixados por outra sessão do app. */
+export function limparAvisosParados(correndo: Set<string>): void {
+  fecharAvisos(
+    (tag) => tag.startsWith(PREFIXO_DO_BLOCO) && !correndo.has(tag.slice(PREFIXO_DO_BLOCO.length))
+  );
+}
+
+function fecharAvisos(qual: (tag: string) => boolean): void {
+  if (permissaoAtual() !== "granted") return;
   void registroAtivo()
-    .then((reg) => reg?.getNotifications({ tag: TAG_INICIO }))
-    .then((notificacoes) => notificacoes?.forEach((n) => n.close()))
+    .then((reg) => reg?.getNotifications())
+    .then((avisos) => avisos?.filter((n) => qual(n.tag)).forEach((n) => n.close()))
     .catch(() => {});
 }
 
 const agendados = new Map<string, ReturnType<typeof setTimeout>>();
 
+/** `setTimeout` guarda 32 bits: acima disso ele dispara na hora. */
+const ESPERA_MAXIMA_MS = 2 ** 31 - 1;
+
 /** Agenda o aviso de fim. Chamar de novo pro mesmo bloco substitui o anterior. */
-export function agendarFim(id: string, titulo: string, minutos: number, emMs: number): void {
-  cancelarFim(id);
-  if (emMs <= 0) return;
+export function agendarFim(bloco: { blocoId: string; titulo: string; minutos: number; fimMs: number | null }): void {
+  cancelarFim(bloco.blocoId);
+  if (bloco.fimMs === null) return;
+  const emMs = bloco.fimMs - Date.now();
+  if (emMs <= 0 || emMs > ESPERA_MAXIMA_MS) return;
   agendados.set(
-    id,
+    bloco.blocoId,
     setTimeout(() => {
-      agendados.delete(id);
-      avisarFim(titulo, minutos);
+      agendados.delete(bloco.blocoId);
+      avisarFim(bloco.blocoId, bloco.titulo, bloco.minutos);
     }, emMs)
   );
 }

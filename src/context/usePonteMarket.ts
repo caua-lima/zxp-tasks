@@ -4,6 +4,7 @@ import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useS
 import { todayISO } from "@/lib/date-utils";
 import { aplicarResposta, chaveDePendencias, lerResposta, montarPedido, projetoEspelhado } from "@/lib/ponte-market";
 import { supabase } from "@/lib/supabase";
+import { reconciliarExecucoes } from "@/lib/task-execution";
 import { Board } from "@/lib/types";
 
 export type EstadoDaPonte =
@@ -87,7 +88,9 @@ export function usePonteMarket(
     try {
       const resposta = await chamarPonte(pedido.corpo);
       const agora = new Date().toISOString();
-      setBoard((b) => aplicarResposta(b, pedido, resposta, agora, todayISO()));
+      // Concluída, devolvida pra fila ou tirada de mim por lá: o cronômetro
+      // daqui para no mesmo passo. "Fazendo" vindo de lá não liga nada.
+      setBoard((b) => reconciliarExecucoes(aplicarResposta(b, pedido, resposta, agora, todayISO()), Date.parse(agora)));
       if (completo) completoEm.current = Date.now();
       setEstado({ estado: "em-dia" });
     } catch (e) {

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ComandoDeVoz, interpretarComandoDeVoz } from "@/lib/voice-command";
+import { Icone } from "../ui/Icone";
 
 /**
  * Tipagem mínima da Web Speech API.
@@ -106,13 +107,10 @@ export function BotaoDeVoz({
       aria-pressed={ouvindo}
       aria-label={ouvindo ? "Parar de ouvir" : "Ditar a tarefa"}
       title='Ex: "Tarefa Chamar Leads por 40 minutos"'
-      className={`min-h-[44px] shrink-0 rounded-md border px-3 text-sm font-semibold transition ${
-        ouvindo
-          ? "animate-pulse border-[var(--danger)] text-[var(--danger)]"
-          : "border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface2)]"
-      }`}
+      className={`botao ${ouvindo ? "shrink-0 border-[var(--danger)] px-3 text-[var(--danger)]" : "botao-icone"}`}
     >
-      {ouvindo ? "● Ouvindo" : "🎤"}
+      <Icone nome="voz" />
+      {ouvindo && "Ouvindo"}
     </button>
   );
 }

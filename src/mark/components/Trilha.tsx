@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Area, Brilho, Secao } from "@/mark/components/ui";
+import { Area } from "@/mark/components/ui";
 import { janela } from "@/mark/lib/progressao";
 import { dataLonga } from "@/mark/lib/formato";
 import type { EtapaPainel, PainelProgresso } from "@/mark/lib/painel-progresso";
@@ -42,7 +42,6 @@ export function Trilha({ progresso: painel }: { progresso: PainelProgresso }) {
 
   return (
     <section aria-label="Trilha de progresso" className="cartao relative overflow-hidden p-5">
-      <Brilho className="-top-20 -right-12 size-52" />
 
       <div className="relative">
         <Resumo painel={painel} />
@@ -52,11 +51,11 @@ export function Trilha({ progresso: painel }: { progresso: PainelProgresso }) {
           className="sem-barra -mx-1 mt-5 flex snap-x items-start gap-0 overflow-x-auto px-1 pb-2"
         >
           {visiveis.antes > 0 && (
-            <li className="flex shrink-0 snap-start items-center self-start pt-3">
+            <li className="flex shrink-0 snap-start items-center self-start px-1.5">
               <button
                 type="button"
                 onClick={() => setTodas(true)}
-                className="rounded-full px-1.5 py-1.5 text-[11.5px] font-medium text-fantasma active:text-suave"
+                className="botao botao-menor px-2.5"
               >
                 +{visiveis.antes}
               </button>
@@ -73,11 +72,11 @@ export function Trilha({ progresso: painel }: { progresso: PainelProgresso }) {
             />
           ))}
           {visiveis.depois > 0 && (
-            <li className="flex shrink-0 snap-start items-center self-start pt-3">
+            <li className="flex shrink-0 snap-start items-center self-start px-1.5">
               <button
                 type="button"
                 onClick={() => setTodas(true)}
-                className="rounded-full px-1.5 py-1.5 text-[11.5px] font-medium text-fantasma active:text-suave"
+                className="botao botao-menor px-2.5"
               >
                 +{visiveis.depois}
               </button>
@@ -89,9 +88,9 @@ export function Trilha({ progresso: painel }: { progresso: PainelProgresso }) {
           <button
             type="button"
             onClick={() => setTodas(false)}
-            className="mt-1 text-[12px] text-fantasma underline underline-offset-2 active:text-suave"
+            className="botao botao-menor mt-1"
           >
-            mostrar menos
+            Mostrar menos
           </button>
         )}
 
@@ -114,7 +113,7 @@ function Resumo({ painel }: { painel: PainelProgresso }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">Sua trilha</p>
+        <p className="text-[13px] text-apagado">Sua trilha</p>
         <p className="numeros text-[12px] text-suave">
           {painel.concluidas} de {painel.total} etapas
         </p>
@@ -135,7 +134,7 @@ function Resumo({ painel }: { painel: PainelProgresso }) {
             className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/8"
           >
             <div
-              className="avanco h-full rounded-full bg-gradient-to-r from-brand-escuro to-brand"
+              className="avanco h-full rounded-full bg-brand"
               style={{ width: `${Math.max(2, pct)}%` }}
             />
           </div>
@@ -191,7 +190,7 @@ function Casa({
           {feita ? <Marca /> : etapa.relevante ? <Estrela /> : <Ponto />}
         </button>
         <span
-          className={`numeros mt-1.5 max-w-[52px] truncate text-center text-[10.5px] ${
+          className={`numeros mt-1.5 max-w-[52px] truncate text-center text-[12px] ${
             selecionada ? "text-tinta" : feita ? "text-suave" : "text-fantasma"
           }`}
         >
@@ -299,7 +298,7 @@ function Bloco({
 }) {
   return (
     <div>
-      <Secao titulo={rotulo} className="mb-1.5" />
+      <h4 className="mb-1 text-[13px] text-apagado">{rotulo}</h4>
       <div
         className={`text-[14px] leading-relaxed ${
           tom === "brand" ? "text-tinta" : "text-suave"
@@ -397,13 +396,13 @@ function Percepcao({
         <button
           type="button"
           onClick={() => setAberto(true)}
-          className="mt-2 rounded-full border border-borda bg-white/[0.04] px-3.5 py-2 text-[13px] font-medium text-suave active:bg-white/[0.08]"
+          className="botao botao-menor mt-2"
         >
           {salva ? "Editar anotação" : "Como você está se sentindo?"}
         </button>
         {estado === "salvo" && (
           <p role="status" className="surge mt-2 text-[12px] text-sucesso">
-            Anotado ✓
+            Anotado
           </p>
         )}
       </div>

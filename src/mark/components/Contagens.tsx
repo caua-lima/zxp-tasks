@@ -7,7 +7,6 @@ import {
   Aviso,
   Botao,
   BotaoEditar,
-  Brilho,
   Campo,
   Chave,
   Icone,
@@ -20,6 +19,7 @@ import { dataLonga } from "@/mark/lib/formato";
 import { iconePara } from "@/mark/lib/deteccao";
 import { DIA } from "@/mark/lib/habitos";
 import { estadoRegressiva } from "@/mark/lib/datas";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 export type Contagem = {
   id: string;
@@ -60,10 +60,10 @@ export function Contagens({
         <p className="text-[13px] text-apagado">O que você está esperando</p>
         <button
           onClick={() => setCriando((v) => !v)}
-          className="flex size-11 items-center justify-center rounded-full bg-brand text-2xl font-light text-brand-ink shadow-lg shadow-brand/25 transition-transform active:scale-95 active:bg-brand-escuro"
+          className="botao botao-primario botao-icone"
           aria-label={criando ? "Fechar" : "Nova contagem"}
         >
-          {criando ? "×" : "+"}
+          <Traco nome={criando ? "fechar" : "adicionar"} />
         </button>
       </div>
 
@@ -120,7 +120,7 @@ export function Contagens({
 
       {arquivadas.length > 0 && (
         <details className="mt-7">
-          <summary className="cursor-pointer text-[12px] font-semibold tracking-[0.12em] text-apagado uppercase">
+          <summary className="cursor-pointer text-[13px] text-apagado">
             Arquivadas ({arquivadas.length})
           </summary>
           <div className="mt-3 space-y-2">
@@ -161,7 +161,7 @@ function LinhaArquivada({ contagem, aoMudar }: { contagem: Contagem; aoMudar: ()
         type="button"
         onClick={restaurar}
         disabled={ocupado}
-        className="shrink-0 rounded-full border border-borda bg-white/[0.04] px-3 py-1.5 text-[12.5px] font-medium text-suave disabled:opacity-50"
+        className="botao botao-menor shrink-0"
       >
         Restaurar
       </button>
@@ -236,10 +236,9 @@ function CartaoContagem({
   return (
     <div
       className={`cartao surge relative overflow-hidden p-5 ${
-        perto ? "border-brand/30 shadow-[0_0_40px_-12px_var(--color-brand)]" : ""
+        perto ? "border-brand/30" : ""
       }`}
     >
-      <Brilho />
 
       <div className="relative">
         <div className="flex items-start justify-between gap-3">

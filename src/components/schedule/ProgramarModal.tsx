@@ -11,9 +11,14 @@ import {
 import { ANTECEDENCIA_MIN } from "@/lib/despertador";
 import { EstadoNotificacao, pedirPermissao, permissaoAtual } from "@/lib/notifications";
 import { registrarAparelho } from "@/lib/push";
+import { duracaoPorExtenso } from "@/lib/cronograma";
 import { todayISO } from "@/lib/date-utils";
+import { MINUTE_MS } from "@/lib/schedule";
 import { topicKind } from "@/lib/wishlist";
 import { Modal } from "../shared/Modal";
+import { useToast } from "../shared/Toast";
+import { Icone } from "../ui/Icone";
+import { Menu } from "../ui/Menu";
 
 const DIAS = [
   { d: 0, curto: "D", nome: "Domingo" },
@@ -24,17 +29,6 @@ const DIAS = [
   { d: 5, curto: "S", nome: "Sexta" },
   { d: 6, curto: "S", nome: "Sábado" },
 ];
-
-const campo =
-  "min-h-[40px] w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2.5 text-sm text-[var(--foreground)] outline-none focus:border-[var(--focus)] [color-scheme:dark]";
-const rotulo = "mb-1 block text-xs font-medium text-[var(--muted)]";
-
-function duracaoLegivel(min: number): string {
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  if (h === 0) return `${m} min`;
-  return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, "0")}`;
-}
 
 /**
  * Cria e gerencia blocos que se repetem sozinhos, como o expediente do
@@ -50,6 +44,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
     alternarDespertador,
     removerProgramacao,
   } = useApp();
+  const { showToast } = useToast();
 
   const [title, setTitle] = useState("");
   const [topicId, setTopicId] = useState("");
@@ -113,16 +108,16 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md px-3 py-1.5 text-sm font-medium text-[var(--muted)] hover:bg-[var(--surface)]"
+            className="botao"
           >
             Fechar
           </button>
         </div>
       }
     >
-      <form onSubmit={salvar} className="space-y-3">
+      <form onSubmit={salvar} className="space-y-4">
         <div>
-          <label htmlFor="prog-nome" className={rotulo}>
+          <label htmlFor="prog-nome" className="rotulo">
             Nome
           </label>
           <input
@@ -133,12 +128,12 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
               setErro("");
             }}
             placeholder="Ex: SDR Pronix"
-            className={campo}
+            className="campo"
           />
         </div>
 
         <div>
-          <span className={rotulo}>Repetição</span>
+          <p className="rotulo">Repetição</p>
           <div className="flex gap-1.5" role="group" aria-label="Repetição">
             {[
               { valor: true, texto: "Repetir toda semana" },
@@ -152,11 +147,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
                   setRepete(o.valor);
                   setErro("");
                 }}
-                className={`min-h-[40px] flex-1 rounded-md border px-2 text-xs font-semibold transition ${
-                  repete === o.valor
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface)]"
-                }`}
+                className="botao flex-1 px-0"
               >
                 {o.texto}
               </button>
@@ -166,7 +157,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
 
         {repete ? (
         <div>
-          <span className={rotulo}>Dias</span>
+          <p className="rotulo">Dias</p>
           <div className="flex gap-1.5">
             {DIAS.map(({ d, curto, nome }) => {
               const marcado = weekdays.includes(d);
@@ -182,11 +173,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
                       marcado ? atuais.filter((x) => x !== d) : [...atuais, d]
                     )
                   }
-                  className={`min-h-[40px] flex-1 rounded-md border text-xs font-semibold transition ${
-                    marcado
-                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)]"
-                      : "border-[var(--border)] text-[var(--muted)] hover:bg-[var(--surface)]"
-                  }`}
+                  className="botao flex-1 px-0"
                 >
                   {curto}
                 </button>
@@ -196,7 +183,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
         </div>
         ) : (
           <div>
-            <label htmlFor="prog-data" className={rotulo}>
+            <label htmlFor="prog-data" className="rotulo">
               Dia
             </label>
             <input
@@ -208,14 +195,14 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
                 setDataUnica(e.target.value);
                 setErro("");
               }}
-              className={`${campo} tabular-nums`}
+              className="campo tabular-nums"
             />
           </div>
         )}
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label htmlFor="prog-inicio" className={rotulo}>
+            <label htmlFor="prog-inicio" className="rotulo">
               Das
             </label>
             <input
@@ -223,11 +210,11 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
               type="time"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
-              className={`${campo} tabular-nums`}
+              className="campo tabular-nums"
             />
           </div>
           <div>
-            <label htmlFor="prog-fim" className={rotulo}>
+            <label htmlFor="prog-fim" className="rotulo">
               Até
             </label>
             <input
@@ -235,21 +222,21 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
               type="time"
               value={endTime}
               onChange={(e) => setEndTime(e.target.value)}
-              className={`${campo} tabular-nums`}
+              className="campo tabular-nums"
             />
           </div>
         </div>
 
         {projetos.length > 0 && (
           <div>
-            <label htmlFor="prog-projeto" className={rotulo}>
+            <label htmlFor="prog-projeto" className="rotulo">
               Projeto
             </label>
             <select
               id="prog-projeto"
               value={topicId}
               onChange={(e) => setTopicId(e.target.value)}
-              className={campo}
+              className="campo"
             >
               <option value="">Sem projeto</option>
               {projetos.map((t) => (
@@ -261,23 +248,23 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <label className="flex cursor-pointer items-start gap-2 text-xs text-[var(--muted)]">
+        <label className="flex cursor-pointer items-start gap-3 text-sm text-[var(--foreground)]">
           <input
             type="checkbox"
             checked={autoStart}
             onChange={(e) => setAutoStart(e.target.checked)}
-            className="mt-0.5 accent-[var(--accent)]"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]"
           />
           <span>
             Ligar o cronômetro sozinho no horário.
-            <span className="block text-[11px]">
+            <span className="mt-0.5 block text-xs text-[var(--muted)]">
               Não precisa abrir o app às {startTime}: quando abrir, ele já estará rodando desde
-              essa hora — e fecha sozinho às {endTime}.
+              essa hora. E fecha sozinho às {endTime}.
             </span>
           </span>
         </label>
 
-        <label className="flex cursor-pointer items-start gap-2 text-xs text-[var(--muted)]">
+        <label className="flex cursor-pointer items-start gap-3 text-sm text-[var(--foreground)]">
           <input
             type="checkbox"
             checked={alarme}
@@ -285,11 +272,11 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
               setAlarme(e.target.checked);
               if (e.target.checked) void garantirAvisos();
             }}
-            className="mt-0.5 accent-[var(--accent)]"
+            className="mt-0.5 h-5 w-5 shrink-0 accent-[var(--accent)]"
           />
           <span>
             Ativar despertador.
-            <span className="block text-[11px]">
+            <span className="mt-0.5 block text-xs text-[var(--muted)]">
               Avisa {ANTECEDENCIA_MIN} minutos antes (&ldquo;em {ANTECEDENCIA_MIN} minutos:{" "}
               {title.trim() || "sua tarefa"}&rdquo;) e de novo às {startTime}, mesmo com o app
               fechado.
@@ -298,9 +285,9 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
         </label>
 
         {alarme && permissao !== "granted" && (
-          <p role="alert" className="rounded-md border border-[var(--warning)] p-2 text-[11px] text-[var(--foreground)]">
+          <p role="alert" className="rounded-xl border border-[var(--warning)] p-3 text-xs text-[var(--foreground)]">
             {permissao === "denied"
-              ? "As notificações estão bloqueadas neste aparelho — o despertador não vai tocar aqui até você liberar nos ajustes do navegador/celular."
+              ? "As notificações estão bloqueadas neste aparelho. O despertador só toca aqui depois que você liberar nos ajustes."
               : permissao === "indisponivel"
                 ? "Este navegador não mostra notificações. No iPhone, abra o app pelo ícone da tela de início."
                 : "Permita as notificações pra o despertador conseguir avisar."}
@@ -315,73 +302,71 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
 
         <button
           type="submit"
-          className="min-h-[42px] w-full rounded-md bg-[var(--accent)] text-sm font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-dark)]"
+          className="botao botao-primario min-h-[48px] w-full"
         >
           Programar
-          {duracao > 0 ? ` · ${duracaoLegivel(duracao)}${repete ? " por dia" : ""}` : ""}
+          {duracao > 0 ? ` · ${duracaoPorExtenso(duracao * MINUTE_MS)}${repete ? " por dia" : ""}` : ""}
         </button>
       </form>
 
       {programacoes.length > 0 && (
         <div className="mt-5 border-t border-[var(--border)] pt-4">
-          <p className={rotulo}>Programadas</p>
+          <h3 className="titulo-secao mb-2 text-[var(--foreground)]">Programadas</h3>
           <ul className="space-y-2">
             {programacoes.map((p) => (
-              <li
-                key={p.id}
-                className={`flex items-center gap-2 rounded-lg border border-[var(--border)] px-3 py-2 ${
-                  p.pausedAt ? "opacity-60" : ""
-                }`}
-              >
+              <li key={p.id} className="flex items-center gap-1 rounded-2xl border border-[var(--border)] py-2 pl-3.5 pr-1">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-[var(--foreground)]">{p.title}</p>
-                  <p className="text-[11px] tabular-nums text-[var(--muted)]">
-                    {descreverQuando(p)} · {p.startTime}–{p.endTime}
-                    {p.dataUnica && p.dataUnica < todayISO() && " · já passou"}
-                    {nomeDoProjeto(p.topicId) && ` · ${nomeDoProjeto(p.topicId)}`}
-                    {p.alarme && " · ⏰ despertador"}
-                    {p.pausedAt && " · pausada"}
+                  <p className="break-words text-[15px] text-[var(--foreground)]">{p.title}</p>
+                  <p className="text-xs tabular-nums text-[var(--muted)]">
+                    {[
+                      p.pausedAt && "Pausada",
+                      descreverQuando(p),
+                      `${p.startTime} às ${p.endTime}`,
+                      p.dataUnica && p.dataUnica < todayISO() && "já passou",
+                      nomeDoProjeto(p.topicId),
+                      p.alarme && "com despertador",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 </div>
                 <button
                   type="button"
                   aria-pressed={!!p.alarme}
-                  aria-label={`${p.alarme ? "Desativar" : "Ativar"} despertador de ${p.title}`}
-                  title={p.alarme ? "Despertador ligado" : "Ativar despertador"}
+                  aria-label={`Despertador de ${p.title}`}
+                  title={p.alarme ? "Despertador ligado" : "Ligar despertador"}
                   onClick={() => {
                     if (!p.alarme) void garantirAvisos();
                     alternarDespertador(p.id);
                   }}
-                  className={`min-h-[36px] shrink-0 rounded-md border px-2 text-sm ${
-                    p.alarme
-                      ? "border-[var(--accent)] bg-[var(--accent)]"
-                      : "border-[var(--border)] opacity-60 hover:bg-[var(--surface)]"
-                  }`}
+                  className="botao botao-icone bg-transparent"
                 >
-                  ⏰
+                  <Icone nome="aviso" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => alternarProgramacao(p.id)}
-                  className="min-h-[36px] shrink-0 rounded-md border border-[var(--border)] px-2.5 text-xs text-[var(--muted)] hover:bg-[var(--surface)]"
-                >
-                  {p.pausedAt ? "Retomar" : "Pausar"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removerProgramacao(p.id)}
-                  aria-label={`Excluir programação ${p.title}`}
-                  className="min-h-[36px] shrink-0 rounded-md px-2 text-sm text-[var(--muted)] hover:text-[var(--danger)]"
-                >
-                  ×
-                </button>
+                <Menu
+                  rotulo={`Opções da programação ${p.title}`}
+                  className="botao botao-icone bg-transparent text-[var(--muted)]"
+                  itens={[
+                    {
+                      rotulo: p.pausedAt ? "Retomar" : "Pausar",
+                      icone: p.pausedAt ? "iniciar" : "pausar",
+                      aoEscolher: () => alternarProgramacao(p.id),
+                    },
+                    {
+                      rotulo: "Excluir",
+                      icone: "excluir",
+                      perigo: true,
+                      dica: "Os dias que já aconteceram ficam",
+                      aoEscolher: () => {
+                        removerProgramacao(p.id);
+                        showToast(`Programação “${p.title}” excluída.`);
+                      },
+                    },
+                  ]}
+                />
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-[11px] text-[var(--muted)]">
-            Excluir para de gerar blocos novos. Os dias que já aconteceram continuam no
-            histórico.
-          </p>
         </div>
       )}
     </Modal>

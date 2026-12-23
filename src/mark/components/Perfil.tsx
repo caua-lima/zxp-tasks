@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { Brilho, Chave, Icone, Secao, SeletorHora } from "@/mark/components/ui";
+import { Chave, Icone, Secao, SeletorHora } from "@/mark/components/ui";
 import { CartaoNotificacoes } from "@/mark/components/Push";
 import { MarcaZ } from "@/mark/components/Marca";
 import { CartaoAssistenteSaude } from "@/mark/components/CartaoAssistenteSaude";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 export type Preferencias = {
   nome: string;
@@ -54,7 +55,6 @@ export function Perfil({
   return (
     <main className="space-y-3.5">
       <header className="cartao relative mb-5 flex items-center gap-4 overflow-hidden p-5">
-        <Brilho className="-top-20 -left-12 size-56" />
         <span className="font-display relative flex size-14 shrink-0 items-center justify-center rounded-2xl bg-brand/12 text-[24px] font-bold text-brand">
           {prefs.nome.trim().charAt(0).toUpperCase() || "?"}
         </span>
@@ -65,8 +65,8 @@ export function Perfil({
           <p className="text-[13px] text-apagado">Avisos e ajustes dos seus marcos</p>
         </div>
         {salvo && (
-          <span className="surge relative shrink-0 rounded-full bg-sucesso/15 px-2.5 py-1 text-[11px] font-semibold text-sucesso">
-            salvo ✓
+          <span className="surge relative shrink-0 rounded-lg bg-sucesso/15 px-2.5 py-1 text-[12px] font-semibold text-sucesso">
+            Salvo
           </span>
         )}
       </header>
@@ -162,7 +162,7 @@ export function Perfil({
             🏆
           </Icone>
           <span className="flex-1">Minhas conquistas</span>
-          <span className="text-fantasma">›</span>
+          <span className="text-fantasma"><Traco nome="proximo" tamanho={18} /></span>
         </a>
         <a
           href="/api/mark/exportar"
@@ -177,13 +177,13 @@ export function Perfil({
               Marcos, recaídas, contagens e conversas em JSON
             </span>
           </span>
-          <span className="text-fantasma">›</span>
+          <span className="text-fantasma"><Traco nome="proximo" tamanho={18} /></span>
         </a>
       </section>
 
       <div className="flex flex-col items-center gap-2 pt-6 pb-2">
         <MarcaZ tamanho={22} cor="var(--color-apagado)" />
-        <p className="assinatura text-[9px] text-fantasma">ZXP Solutions</p>
+        <p className="assinatura text-[12px] text-fantasma">ZXP Solutions</p>
         <p className="mt-2 text-center text-[12px] leading-relaxed text-fantasma">
           O ZXP Tasks não substitui médico, psicólogo ou psiquiatra.
           <br />
@@ -198,7 +198,6 @@ function CartaoMotor({ motor }: { motor: Motor }) {
   const local = motor.id === "local";
   return (
     <section className="cartao relative overflow-hidden p-5">
-      <Brilho className="-top-20 -right-12 size-52" />
       <div className="relative flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Icone tamanho="sm">{local ? "⚙️" : "✨"}</Icone>
@@ -208,7 +207,7 @@ function CartaoMotor({ motor }: { motor: Motor }) {
           </div>
         </div>
         <span
-          className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold ${
+          className={`shrink-0 rounded-lg px-2.5 py-1 text-[12px] font-semibold ${
             motor.gratuito ? "bg-sucesso/15 text-sucesso" : "bg-brand/15 text-brand"
           }`}
         >

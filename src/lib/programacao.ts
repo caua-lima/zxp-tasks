@@ -219,6 +219,10 @@ export function materializarProgramacoes(
         bloco = {
           ...bloco,
           accumulatedMs: Math.max(0, fim - inicioEfetivo),
+          sessions:
+            fim > inicioEfetivo
+              ? [{ start: new Date(inicioEfetivo).toISOString(), end: new Date(fim).toISOString() }]
+              : undefined,
           completedAt: new Date(fim).toISOString(),
         };
       } else if (p.autoStart && agoraMs >= inicio) {

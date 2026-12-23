@@ -1,3 +1,4 @@
+import { isRunning } from "./schedule";
 import { Board, Grupo, Meta, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
 import { migrateBoard } from "./task-migrations";
 
@@ -101,6 +102,16 @@ export interface MergeReport {
   programacoesAdded: number;
   dailyFocusAdded: number;
   duplicatesSkipped: number;
+}
+
+/**
+ * Backup guarda o quadro como estava, inclusive um cronômetro ligado. Trazer isso
+ * dias depois contaria os dias no meio como trabalho: entra pausado, com o tempo
+ * que já estava fechado.
+ */
+export function pararRelogiosImportados(board: Board): Board {
+  if (!board.schedule.some(isRunning)) return board;
+  return { ...board, schedule: board.schedule.map((b) => (isRunning(b) ? { ...b, startedAt: undefined } : b)) };
 }
 
 /**

@@ -2,8 +2,12 @@
 
 import { useMemo } from "react";
 import { useApp } from "@/context/AppContext";
-import { montarRelatorio, tempoPorProjeto } from "@/lib/report";
+import { useMinuto } from "@/lib/agora";
+import { feitoNoDia, montarRelatorio } from "@/lib/report";
+import { isRunning } from "@/lib/schedule";
+import { tempoDosProjetos } from "@/lib/tempo";
 import { addDaysISO } from "@/lib/date-utils";
+import { Serra } from "../altitude/Serra";
 import { ZxpMark } from "../ZxpMark";
 
 /**
@@ -14,9 +18,10 @@ import { ZxpMark } from "../ZxpMark";
  * número que importa em tamanho grande, porque numa imagem sem legenda
  * ninguém tem o contexto que quem está usando o app tem.
  *
- * Os números são TODOS medidos, nunca estimados. Uma semana postada com
- * "12h" que na verdade era um palpite seria a pior coisa que este app
- * poderia produzir.
+ * O número grande é o tempo de relógio: cada minuto uma vez, mesmo com duas
+ * tarefas juntas. O que veio sem cronômetro aparece à parte e com esse nome.
+ * Uma semana postada com "12h" que na verdade era um palpite seria a pior coisa
+ * que este app poderia produzir.
  */
 
 const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -71,18 +76,14 @@ function Metrica({
   cor?: string;
 }) {
   return (
-    <div className="min-w-0 flex-1 border-l border-[var(--border)] pl-3 first:border-l-0 first:pl-0">
+    <div className="min-w-0">
       <p
-        className="font-[family-name:var(--font-display)] text-[22px] font-bold leading-none tabular-nums sm:text-2xl"
+        className="font-[family-name:var(--font-display)] text-2xl font-semibold leading-none tabular-nums"
         style={{ color: cor ?? "var(--foreground)" }}
       >
         {valor}
       </p>
-      {/* Sem quebra: um rótulo em duas linhas empurra o vizinho e a régua
-          de métricas perde o alinhamento — logo no pedaço que vira foto. */}
-      <p className="mt-1.5 truncate text-[9px] font-semibold uppercase tracking-[0.1em] text-[var(--muted)]">
-        {rotulo}
-      </p>
+      <p className="mt-1.5 text-xs text-[var(--muted)]">{rotulo}</p>
     </div>
   );
 }
@@ -102,17 +103,18 @@ export function CartaoDaSemana({
   // períodos maiores isso deixa de fazer sentido: viram dias do mês.
   const ehSemana = dias === 7;
 
+  const agora = useMinuto(board.schedule.some(isRunning));
   const relatorio = useMemo(
-    () => montarRelatorio(board, weekStart, weekEnd),
-    [board, weekStart, weekEnd]
+    () => montarRelatorio(board, weekStart, weekEnd, agora),
+    [board, weekStart, weekEnd, agora]
   );
   const anterior = useMemo(
-    () => montarRelatorio(board, inicioAnterior, addDaysISO(inicioAnterior, dias - 1)),
-    [board, inicioAnterior, dias]
+    () => montarRelatorio(board, inicioAnterior, addDaysISO(inicioAnterior, dias - 1), agora),
+    [board, inicioAnterior, dias, agora]
   );
-  const projetos = useMemo(
-    () => tempoPorProjeto(board, weekStart, weekEnd),
-    [board, weekStart, weekEnd]
+  const { projetos, compartilhadoMs } = useMemo(
+    () => tempoDosProjetos(board.schedule, weekStart, weekEnd, agora),
+    [board.schedule, weekStart, weekEnd, agora]
   );
   const nomeDoProjeto = useMemo(() => new Map(topics.map((t) => [t.id, t])), [topics]);
 
@@ -120,14 +122,11 @@ export function CartaoDaSemana({
   // de vida, não 12. O número grande do cartão é o que vai numa foto pra fora
   // do app — inflar ele seria mentir de forma especialmente difícil de notar.
   const foco = horas(relatorio.totalRelogioMs);
-  const diasAtivos = relatorio.dias.filter((d) => d.elapsedMs > 0).length;
+  const diasAtivos = relatorio.dias.filter((d) => feitoNoDia(d) > 0).length;
   const rotuloDoDia = (i: number, iso: string) =>
     ehSemana ? DIAS[i] : String(new Date(iso + "T00:00:00").getDate());
-  // Relógio, não a soma das durações: com duas tarefas rodando juntas, a
-  // soma dobra o tempo do dia e infla a média sozinha. `totalRelogioMs` é a
-  // união dos intervalos — 3h de duas tarefas juntas contam como 3h, não 6h.
-  const mediaPorDia =
-    diasAtivos === 0 ? 0 : Math.round(relatorio.totalRelogioMs / diasAtivos);
+  const feito = relatorio.totalRelogioMs + relatorio.totalSemHorarioMs;
+  const mediaPorDia = diasAtivos === 0 ? 0 : Math.round(feito / diasAtivos);
 
   // Só compara quando há com o que comparar: "+100%" partindo de zero não
   // diz nada sobre a semana, só que a anterior estava vazia.
@@ -140,89 +139,79 @@ export function CartaoDaSemana({
         )
       : null;
 
-  const maiorDia = Math.max(1, ...relatorio.dias.map((d) => d.elapsedMs));
-  const maiorProjeto = Math.max(1, ...projetos.map((p) => p.elapsedMs));
-  const vazia = relatorio.totalRelogioMs === 0 && relatorio.tarefasConcluidas === 0;
+  const maiorDia = Math.max(1, ...relatorio.dias.map(feitoNoDia));
+  const maiorProjeto = Math.max(1, ...projetos.map(feitoNoDia));
+  const vazia = feito === 0 && relatorio.tarefasConcluidas === 0;
 
   return (
-    <div
-      className="relative overflow-hidden rounded-2xl border border-[var(--border)] p-5 sm:p-7"
-      style={{
-        // Fundo próprio, mais fundo que o da tela: numa foto o cartão precisa
-        // se destacar do app em volta pra o recorte ficar óbvio.
-        background:
-          "radial-gradient(120% 90% at 0% 0%, var(--accent-dim) 0%, transparent 55%), linear-gradient(160deg, var(--onyx-2) 0%, var(--onyx) 100%)",
-      }}
+    <article
+      aria-label={`Cartão de ${intervaloLegivel(weekStart, weekEnd)}`}
+      // Contorno mais claro que o do app: numa foto o recorte precisa ser óbvio.
+      className="overflow-hidden rounded-3xl border border-[var(--borda-forte)] bg-[var(--surface)]"
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 h-[3px]"
-        style={{
-          background: "linear-gradient(90deg, var(--accent) 0%, transparent 70%)",
-        }}
-      />
+      {/* A serra tem a própria faixa: nada é escrito por cima dela. */}
+      <div aria-hidden="true" className="relative h-24 border-b border-[var(--border)] sm:h-28">
+        <Serra versao="compacta" />
+      </div>
 
+      <div className="p-5 sm:p-6">
       <header className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <ZxpMark size={30} />
+        <div className="flex items-center gap-3">
+          <ZxpMark size={32} />
           <div>
-            <p className="font-[family-name:var(--font-display)] text-sm font-bold leading-none tracking-wide text-[var(--foreground)]">
-              ZXP TASKS
-            </p>
-            <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-              Relatório semanal
-            </p>
+            <p className="font-[family-name:var(--font-display)] text-[15px] font-semibold leading-tight text-[var(--foreground)]">ZXP Tasks</p>
+            <p className="text-xs text-[var(--muted)]">{ehSemana ? `Semana ${numeroDaSemana(weekStart)}` : `${dias} dias`}</p>
           </div>
         </div>
-        <div className="text-right">
-          <p className="font-[family-name:var(--font-display)] text-sm font-bold leading-none tabular-nums text-[var(--accent)]">
-            {intervaloLegivel(weekStart, weekEnd)}
-          </p>
-          <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-            {ehSemana ? `Semana ${numeroDaSemana(weekStart)}` : `${dias} dias`}
-          </p>
-        </div>
+        <p className="font-[family-name:var(--font-display)] text-[15px] font-semibold leading-tight tabular-nums text-[var(--gelo)]">
+          {intervaloLegivel(weekStart, weekEnd)}
+        </p>
       </header>
 
       <div className="mt-6 sm:mt-8">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">
-          Tempo em foco
-        </p>
+        <p className="text-sm text-[var(--muted)]">Tempo em foco</p>
         <div className="mt-1.5 flex items-baseline gap-2">
           <span
-            className="font-[family-name:var(--font-display)] text-[52px] font-bold leading-none tracking-tight tabular-nums text-[var(--accent)] sm:text-[64px]"
-            style={{ textShadow: "0 0 40px rgba(61, 139, 255, 0.28)" }}
+            className="font-[family-name:var(--font-display)] text-[52px] font-semibold leading-none tracking-tight tabular-nums text-[var(--foreground)] sm:text-[60px]"
           >
             {foco.valor}
           </span>
-          <span className="font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--accent)] opacity-70">
+          <span className="font-[family-name:var(--font-display)] text-xl font-semibold text-[var(--muted)]">
             {foco.unidade}
           </span>
           {variacao !== null && (
             <span
-              className="ml-1 rounded-full px-2 py-1 text-[11px] font-bold tabular-nums"
+              className="ml-1 rounded-lg px-2 py-1 text-xs font-semibold tabular-nums"
               style={{
                 color: variacao >= 0 ? "var(--success)" : "var(--muted)",
                 backgroundColor:
                   variacao >= 0
-                    ? "rgba(78, 175, 91, 0.14)"
-                    : "rgba(246, 243, 232, 0.10)",
+                    ? "color-mix(in srgb, var(--success) 14%, transparent)"
+                    : "var(--surface3)",
               }}
             >
-              {variacao >= 0 ? "▲" : "▼"} {Math.abs(variacao)}%
+              {variacao >= 0 ? "+" : "−"}
+              {Math.abs(variacao)}%
             </span>
           )}
         </div>
-        <p className="mt-1.5 text-[11px] text-[var(--muted)]">
+        <p className="mt-2 text-sm text-[var(--muted)]">
           {variacao !== null
             ? `${variacao >= 0 ? "acima" : "abaixo"} do período anterior (${curto(
                 anterior.totalRelogioMs
               )})`
-            : "tempo medido pelo cronômetro, não estimado"}
+            : relatorio.totalEstimadoMs > 0
+              ? "inclui registros antigos, com horário aproximado"
+              : "tempo medido pelo cronômetro"}
         </p>
+        {relatorio.totalSemHorarioMs > 0 && (
+          <p className="mt-0.5 text-sm text-[var(--muted)]">
+            + {curto(relatorio.totalSemHorarioMs)} registrados sem cronômetro
+          </p>
+        )}
       </div>
 
-      <div className="mt-6 flex gap-3 border-y border-[var(--border)] py-4">
+      <div className="mt-6 grid grid-cols-4 gap-3 border-y border-[var(--border)] py-4">
         <Metrica
           valor={String(relatorio.tarefasConcluidas)}
           rotulo="Tarefas"
@@ -232,8 +221,8 @@ export function CartaoDaSemana({
           valor={`${relatorio.blocosFeitos}/${relatorio.blocosTotal}`}
           rotulo="Blocos"
         />
-        <Metrica valor={`${diasAtivos}/${dias}`} rotulo="Dias" cor="var(--accent)" />
-        <Metrica valor={curto(mediaPorDia)} rotulo="Média/dia" />
+        <Metrica valor={`${diasAtivos}/${dias}`} rotulo="Dias" />
+        <Metrica valor={curto(mediaPorDia)} rotulo="Por dia ativo" />
       </div>
 
       {!vazia && (
@@ -243,19 +232,19 @@ export function CartaoDaSemana({
             e o gráfico inteiro saía invisível. */}
         <div className={`flex h-24 items-end sm:h-28 ${ehSemana ? "gap-1.5" : "gap-[2px]"}`}>
           {relatorio.dias.map((d) => {
-            const altura = Math.max(3, Math.round((d.elapsedMs / maiorDia) * 100));
-            const melhor = d.elapsedMs === maiorDia && d.elapsedMs > 0;
+            const altura = Math.max(3, Math.round((feitoNoDia(d) / maiorDia) * 100));
+            const melhor = feitoNoDia(d) === maiorDia && feitoNoDia(d) > 0;
             return (
               <span
                 key={d.date}
-                title={`${rotuloDoDia(relatorio.dias.indexOf(d), d.date)}: ${curto(d.elapsedMs)}`}
+                title={`${rotuloDoDia(relatorio.dias.indexOf(d), d.date)}: ${curto(feitoNoDia(d))}`}
                 className="min-w-0 flex-1 rounded-t-[4px]"
                 style={{
                   height: `${altura}%`,
                   background: melhor
-                    ? "linear-gradient(180deg, var(--focus) 0%, var(--accent) 100%)"
-                    : d.elapsedMs > 0
-                      ? "linear-gradient(180deg, rgba(61, 139, 255, 0.6) 0%, rgba(61, 139, 255, 0.32) 100%)"
+                    ? "var(--gelo)"
+                    : feitoNoDia(d) > 0
+                      ? "color-mix(in srgb, var(--accent) 62%, var(--surface))"
                       : "var(--surface3)",
                 }}
               />
@@ -270,11 +259,11 @@ export function CartaoDaSemana({
             return (
               <span
                 key={d.date}
-                className="min-w-0 flex-1 overflow-hidden text-center text-[9px] font-semibold uppercase tracking-wider"
+                className="min-w-0 flex-1 overflow-hidden text-center text-xs tabular-nums"
                 style={{
                   color:
-                    d.elapsedMs === maiorDia && d.elapsedMs > 0
-                      ? "var(--accent)"
+                    feitoNoDia(d) === maiorDia && feitoNoDia(d) > 0
+                      ? "var(--gelo)"
                       : "var(--muted)",
                 }}
               >
@@ -284,7 +273,7 @@ export function CartaoDaSemana({
           })}
         </div>
         {relatorio.melhorDia && (
-          <p className="mt-2.5 text-[11px] text-[var(--muted)]">
+          <p className="mt-2.5 text-sm text-[var(--muted)]">
             Melhor dia:{" "}
             <span className="font-semibold text-[var(--foreground)]">
               {rotuloDoDia(
@@ -293,8 +282,8 @@ export function CartaoDaSemana({
               )}
             </span>{" "}
             com{" "}
-            <span className="tabular-nums text-[var(--accent)]">
-              {curto(relatorio.melhorDia.elapsedMs)}
+            <span className="tabular-nums text-[var(--foreground)]">
+              {curto(feitoNoDia(relatorio.melhorDia))}
             </span>
           </p>
         )}
@@ -303,9 +292,7 @@ export function CartaoDaSemana({
 
       {projetos.length > 0 && (
         <div className="mt-6">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[var(--muted)]">
-            Onde o tempo foi
-          </p>
+          <p className="text-sm text-[var(--muted)]">Onde o tempo foi</p>
           <ul className="mt-2.5 space-y-2">
             {projetos.slice(0, 4).map((p) => {
               const topico = p.topicId ? nomeDoProjeto.get(p.topicId) : undefined;
@@ -316,38 +303,42 @@ export function CartaoDaSemana({
                     className="h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: topico?.color ?? "var(--muted)" }}
                   />
-                  <span className="w-28 shrink-0 truncate text-xs font-medium text-[var(--foreground)] sm:w-40">
+                  <span className="w-28 shrink-0 truncate text-sm text-[var(--foreground)] sm:w-40">
                     {topico?.name ?? "Sem projeto"}
                   </span>
                   <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--surface3)]">
                     <span
                       className="block h-full rounded-full"
                       style={{
-                        width: `${Math.max(4, (p.elapsedMs / maiorProjeto) * 100)}%`,
+                        width: `${Math.max(4, (feitoNoDia(p) / maiorProjeto) * 100)}%`,
                         backgroundColor: topico?.color ?? "var(--muted)",
                       }}
                     />
                   </span>
-                  <span className="w-12 shrink-0 text-right text-xs font-semibold tabular-nums text-[var(--foreground)]">
-                    {curto(p.elapsedMs)}
+                  <span className="w-14 shrink-0 text-right text-sm font-medium tabular-nums text-[var(--foreground)]">
+                    {curto(feitoNoDia(p))}
                   </span>
                 </li>
               );
             })}
           </ul>
+          {compartilhadoMs > 0 && (
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              {curto(compartilhadoMs)} com mais de um projeto ao mesmo tempo: aparecem em cada um deles e uma vez só no
+              total.
+            </p>
+          )}
         </div>
       )}
 
       {vazia && (
-        <p className="mt-8 rounded-lg border border-dashed border-[var(--border)] px-3 py-6 text-center text-xs leading-relaxed text-[var(--muted)]">
-          Nenhum tempo registrado nesta semana ainda. Rode um bloco no Cronograma e
-          este cartão se preenche sozinho.
+        <p className="mt-6 text-center text-[15px] text-[var(--muted)]">
+          Nenhum tempo registrado neste período. Rode um bloco no Cronograma e este cartão se preenche sozinho.
         </p>
       )}
 
-      <p className="mt-6 border-t border-[var(--border)] pt-3 text-center text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--muted)]">
-        ZXP Solutions · Onyx Blue
-      </p>
-    </div>
+      <p className="mt-6 text-center text-xs text-[var(--muted)]">ZXP Solutions</p>
+      </div>
+    </article>
   );
 }

@@ -1,4 +1,3 @@
-import { v5 as uuidv5 } from "uuid";
 import { concluirTarefaNoBoard } from "./task-completion";
 import { taskBelongsToTopic } from "./task-utils";
 import { Board, EspelhoMarket, Task, TaskPriority, Topic } from "./types";
@@ -59,7 +58,6 @@ const POR_LISTA = 200;
 const CAMPOS = ["title", "description", "status", "priority", "dueDate"] as const;
 /** Concluída há mais tempo que isso não é reconferida no Market. */
 const CONFERIR_CONCLUIDA_MS = 30 * 86_400_000;
-const NAMESPACE = "7d0b7a0e-6f0c-4c1e-9a55-3f6f0f5b8a21";
 
 export function projetoEspelhado(board: Board): Topic | undefined {
   return board.topics.find((t) => t.market && !t.deletedAt);
@@ -326,9 +324,7 @@ export function aplicarResposta(
       : board.topics,
   };
   for (const id of concluir) {
-    // Id derivado do anterior: celular e PC recebendo a mesma conclusão geram a
-    // MESMA próxima ocorrência, em vez de uma cada.
-    resultado = concluirTarefaNoBoard(resultado, id, nowIso, dia, () => uuidv5(id, NAMESPACE));
+    resultado = concluirTarefaNoBoard(resultado, id, nowIso, dia);
   }
   return resultado;
 }
