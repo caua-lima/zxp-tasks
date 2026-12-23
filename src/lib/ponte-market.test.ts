@@ -12,7 +12,9 @@ import {
   RespostaDaPonte,
 } from "./ponte-market";
 import { createRecurringTask } from "./recurrence";
+import { isRunning } from "./schedule";
 import { sincronizarQuadros } from "./sync-merge";
+import { iniciarTarefa, reconciliarExecucoes } from "./task-execution";
 import { migrateBoard } from "./task-migrations";
 import { Board, emptyBoard, EspelhoMarket, Task } from "./types";
 
@@ -252,5 +254,29 @@ describe("ponte com o Market: guardar e ler", () => {
       { tarefas: [{ id: "a", ...espelho(), priority: "high" }], ausentes: [] }]) {
       assert.equal(lerResposta(ruim), null);
     }
+  });
+});
+
+describe("ponte com o Market: o cronômetro acompanha", () => {
+  const INICIO = "2026-12-23T11:00:00.000Z";
+  const correndo = () =>
+    iniciarTarefa(quadro(tarefa({ market: espelho() })), "a", { agoraMs: Date.parse(INICIO), hoje: DIA }).board;
+  const chegou = (b: Board, status: Task["status"]) => {
+    const r = sincronizar(b, { tarefas: [{ id: "a", ...espelho({ status }) }] });
+    return reconciliarExecucoes(r, Date.parse(AGORA));
+  };
+
+  test("concluída por lá para a contagem daqui no mesmo passo", () => {
+    const antes = { ...correndo(), tasks: correndo().tasks.map((t) => ({ ...t, market: espelho({ status: "doing" }) })) };
+    const r = chegou(antes, "done");
+    assert.equal(r.tasks[0].status, "done");
+    assert.equal(r.schedule.filter(isRunning).length, 0);
+    assert.equal(r.schedule[0].accumulatedMs, Date.parse(AGORA) - Date.parse(INICIO));
+  });
+
+  test("“Fazendo” vindo de lá não liga cronômetro nenhum", () => {
+    const r = chegou(quadro(tarefa({ market: espelho() })), "doing");
+    assert.equal(r.tasks[0].status, "doing");
+    assert.equal(r.schedule.length, 0);
   });
 });
