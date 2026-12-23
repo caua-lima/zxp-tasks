@@ -3,13 +3,14 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Area, Aviso, Botao, BotaoEditar, Brilho, Campo, Secao } from "@/mark/components/ui";
+import { Area, Aviso, Botao, BotaoEditar, Campo, Secao } from "@/mark/components/ui";
 import { Cronometro } from "@/mark/components/Cronometro";
 import { Trilha } from "@/mark/components/Trilha";
 import { Celebracao } from "@/mark/components/Celebracao";
 import type { PainelProgresso } from "@/mark/lib/painel-progresso";
 import { preset, situacao, TEMA_DO_PRESET } from "@/mark/lib/habitos";
 import { dataLonga, duracaoExtenso, impacto, reais, rotuloMs } from "@/mark/lib/formato";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 export type MarcoDetalhe = {
   id: string;
@@ -61,8 +62,8 @@ export function DetalheMarco({
   return (
     <main>
       <header className="mb-5 flex items-center justify-between">
-        <Link href="/marcos" className="text-[14px] text-apagado active:text-suave">
-          ← Marcos
+        <Link href="/marcos" className="botao botao-menor">
+          <Traco nome="anterior" tamanho={16} /> Marcos
         </Link>
         <BotaoEditar
           aoClicar={() => setPainel(painel === "ajustar" ? "nenhum" : "ajustar")}
@@ -72,8 +73,6 @@ export function DetalheMarco({
 
       {/* --------------------------- cronômetro --------------------------- */}
       <section className="cartao relative overflow-hidden p-7 text-center">
-        <Brilho className="-top-24 left-1/2 size-64 -translate-x-1/2" />
-        <Anel progresso={progresso} />
         <div className="relative">
           <span className="text-3xl">{marco.emoji}</span>
           <h1 className="mt-2 text-[18px] font-semibold">{marco.titulo}</h1>
@@ -90,7 +89,7 @@ export function DetalheMarco({
       {/* ------------------------- próximo marco -------------------------- */}
       {proximo ? (
         <section className="cartao mt-3.5 p-5">
-          <p className="text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+          <p className="text-[13px] text-apagado">
             Próximo marco
           </p>
           <h2 className="mt-1.5 text-[17px] font-semibold text-brand">{proximo.titulo}</h2>
@@ -102,7 +101,7 @@ export function DetalheMarco({
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-white/8">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-brand to-brand-escuro transition-[width] duration-1000"
+                className="h-full rounded-full bg-brand transition-[width] duration-1000"
                 style={{ width: `${Math.max(2, progresso * 100)}%` }}
               />
             </div>
@@ -153,7 +152,7 @@ export function DetalheMarco({
 
       {marco.porque && (
         <section className="cartao mt-3.5 border-brand/20 bg-brand/[0.05] p-5">
-          <p className="text-[11px] font-semibold tracking-[0.18em] text-brand/75 uppercase">
+          <p className="text-[12px] font-semibold text-brand/75">
             Seu porquê
           </p>
           <p className="mt-2 text-[15px] leading-relaxed whitespace-pre-line text-brand">
@@ -170,7 +169,7 @@ export function DetalheMarco({
           <span className="text-[14px] leading-snug text-suave">
             Saiba mais: benefícios possíveis, o que observar, perguntas e fontes{marco.preset === "unhas" ? ", e registro de episódios" : ""}
           </span>
-          <span aria-hidden className="text-apagado">›</span>
+          <span aria-hidden className="text-apagado"><Traco nome="proximo" tamanho={18} /></span>
         </Link>
       )}
 
@@ -255,7 +254,7 @@ export function DetalheMarco({
                   >
                     {m.titulo}
                   </h3>
-                  <span className="numeros shrink-0 text-[11.5px] text-fantasma">
+                  <span className="numeros shrink-0 text-[12px] text-fantasma">
                     {rotuloMs(m.ms)}
                   </span>
                 </div>
@@ -267,7 +266,7 @@ export function DetalheMarco({
                   {m.corpo}
                 </p>
                 {batido && (
-                  <p className="mt-1.5 text-[11.5px] text-brand/70">
+                  <p className="mt-1.5 text-[12px] text-brand/70">
                     conquistado em {dataLonga(quando)}
                   </p>
                 )}
@@ -307,31 +306,6 @@ export function DetalheMarco({
 
 /* ------------------------------ subcomponentes -------------------------- */
 
-function Anel({ progresso }: { progresso: number }) {
-  const r = 46;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      className="pointer-events-none absolute inset-0 m-auto size-[240px] opacity-30"
-      aria-hidden
-    >
-      <circle cx="50" cy="50" r={r} fill="none" stroke="var(--color-borda-forte)" strokeWidth="1.5" />
-      <circle
-        cx="50"
-        cy="50"
-        r={r}
-        fill="none"
-        stroke="var(--color-brand)"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeDasharray={`${c * progresso} ${c}`}
-        transform="rotate(-90 50 50)"
-      />
-    </svg>
-  );
-}
-
 function Estatistica({
   rotulo,
   valor,
@@ -345,7 +319,7 @@ function Estatistica({
 }) {
   return (
     <div className="cartao p-4">
-      <p className="text-[10px] font-semibold tracking-[0.1em] text-apagado uppercase">{rotulo}</p>
+      <p className="text-[13px] text-apagado">{rotulo}</p>
       <p
         className={`numeros font-display mt-2 text-[19px] leading-tight font-bold ${
           destaque ? "text-brand" : "text-tinta"
@@ -353,7 +327,7 @@ function Estatistica({
       >
         {valor}
       </p>
-      {sub && <p className="mt-0.5 text-[11.5px] text-fantasma">{sub}</p>}
+      {sub && <p className="mt-0.5 text-[12px] text-fantasma">{sub}</p>}
     </div>
   );
 }
@@ -410,7 +384,7 @@ function PainelRecaida({
             key={g}
             type="button"
             onClick={() => setGatilho(gatilho === g ? "" : g)}
-            className={`rounded-full border px-3 py-1.5 text-[13px] transition-colors ${
+            className={`min-h-11 rounded-xl border px-3 text-[14px] transition-colors ${
               gatilho === g
                 ? "border-brand/50 bg-brand/15 text-brand"
                 : "border-white/10 bg-white/[0.03] text-suave"
