@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
 import { Acesso, ehDono, lerId, validarEdicao, validarNovoAcesso } from "@/lib/acessos";
+import { exigirDono, falha } from "@/lib/dono-servidor";
 import { COMECAR_ZERADO } from "@/lib/quadro-inicial";
 import { prisma } from "@/mark/lib/db";
 import { apagarDadosDaConta, marcosConfigurados } from "@/mark/lib/vinculo";
@@ -11,39 +12,30 @@ import { apagarDadosDaConta, marcosConfigurados } from "@/mark/lib/vinculo";
  * Mexer na conta de OUTRA pessoa exige a chave `service_role`, que ignora o
  * RLS — por isso ela só é usada depois de o Supabase confirmar, com o token de
  * quem chama, que é o dono. Esconder a tela no menu não protege nada: quem
- * protege é o `exigirDono` no começo de cada método.
+ * protege é o `exigirDonoComChave` no começo de cada método.
  */
 
 const URL_SUPABASE = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const CHAVE_ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const CHAVE_SERVICO = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const SEM_SESSAO = { auth: { persistSession: false, autoRefreshToken: false } };
-
-const falha = (erro: string, status: number) => NextResponse.json({ erro }, { status });
-
-async function exigirDono(
+async function exigirDonoComChave(
   request: Request
 ): Promise<{ admin: SupabaseClient; meuId: string } | NextResponse> {
-  if (!URL_SUPABASE || !CHAVE_ANON) return falha("Supabase não configurado.", 501);
-
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return falha("Entre na sua conta de novo.", 401);
-
-  // `getUser` pergunta ao Supabase agora, em vez de confiar no que está escrito
-  // no token: quem deixou de ser dono perde o acesso na hora.
-  const { data } = await createClient(URL_SUPABASE, CHAVE_ANON, SEM_SESSAO).auth.getUser(token);
-  if (!data.user) return falha("Entre na sua conta de novo.", 401);
-  if (!ehDono(data.user)) return falha("Só o dono gerencia acessos.", 403);
-
-  if (!CHAVE_SERVICO) return falha("Falta SUPABASE_SERVICE_ROLE_KEY na Vercel.", 501);
-  return { admin: createClient(URL_SUPABASE, CHAVE_SERVICO, SEM_SESSAO), meuId: data.user.id };
+  const dono = await exigirDono(request);
+  if (dono instanceof NextResponse) return dono;
+  if (!URL_SUPABASE || !CHAVE_SERVICO) return falha("Falta SUPABASE_SERVICE_ROLE_KEY na Vercel.", 501);
+  return {
+    admin: createClient(URL_SUPABASE, CHAVE_SERVICO, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    }),
+    meuId: dono.meuId,
+  };
 }
 
 const lerCorpo = (request: Request): Promise<unknown> => request.json().catch(() => null);
 
 export async function GET(request: Request) {
-  const acesso = await exigirDono(request);
+  const acesso = await exigirDonoComChave(request);
   if (acesso instanceof NextResponse) return acesso;
 
   const { data, error } = await acesso.admin.auth.admin.listUsers({ page: 1, perPage: 200 });
@@ -60,7 +52,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const acesso = await exigirDono(request);
+  const acesso = await exigirDonoComChave(request);
   if (acesso instanceof NextResponse) return acesso;
 
   const novo = validarNovoAcesso(await lerCorpo(request));
@@ -78,7 +70,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
-  const acesso = await exigirDono(request);
+  const acesso = await exigirDonoComChave(request);
   if (acesso instanceof NextResponse) return acesso;
 
   const corpo = await lerCorpo(request);
@@ -97,7 +89,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const acesso = await exigirDono(request);
+  const acesso = await exigirDonoComChave(request);
   if (acesso instanceof NextResponse) return acesso;
 
   const id = lerId(await lerCorpo(request));
