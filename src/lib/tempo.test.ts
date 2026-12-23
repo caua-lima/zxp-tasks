@@ -196,3 +196,59 @@ describe("registro incompleto ou estragado", () => {
     assert.equal(wallClockMs([b], ms("14:00")), 40 * MIN);
   });
 });
+
+describe("intervalos sorteados contra uma conta independente", () => {
+  /** Sorteio repetível: a mesma semente dá sempre os mesmos casos. */
+  const sorteador = (semente: number) => () => {
+    semente = (Math.imul(semente, 1664525) + 1013904223) >>> 0;
+    return semente / 2 ** 32;
+  };
+  const BASE = ms("08:00");
+  const JANELA = 6 * 60 * MIN;
+
+  /** Blocos com trechos fora de ordem; cortes em minuto cheio criam encostados e aninhados. */
+  function sortear(rnd: () => number) {
+    const passo = rnd() < 0.5 ? 5 * MIN : 1;
+    return Array.from({ length: 1 + Math.floor(rnd() * 6) }, (_, i) => {
+      const cortes = [...new Set(Array.from({ length: 2 + 2 * Math.floor(rnd() * 4) }, () =>
+        BASE + Math.floor((rnd() * JANELA) / passo) * passo))].sort((a, b) => a - b);
+      const trechos: [number, number][] = [];
+      for (let c = 0; c + 1 < cortes.length; c += 2) trechos.push([cortes[c], cortes[c + 1]]);
+      return { id: `b${i}`, trechos: trechos.sort(() => rnd() - 0.5) };
+    });
+  }
+
+  /** Percorre cada par de fronteiras vizinhas e pergunta quem estava ligado ali. */
+  function referencia(blocos: { trechos: [number, number][] }[]) {
+    const pontos = [...new Set(blocos.flatMap((b) => b.trechos.flat()))].sort((a, b) => a - b);
+    const porNivel: Record<number, number> = {};
+    pontos.slice(1).forEach((fim, i) => {
+      const inicio = pontos[i];
+      const n = blocos.filter((b) => b.trechos.some(([a, z]) => a <= inicio && z >= fim)).length;
+      if (n) porNivel[n] = (porNivel[n] ?? 0) + fim - inicio;
+    });
+    return porNivel;
+  }
+
+  test("400 casos batem em milissegundos, por nível e no total", () => {
+    const rnd = sorteador(20261223);
+    for (let caso = 0; caso < 400; caso++) {
+      const sorteados = sortear(rnd);
+      const esperado = referencia(sorteados);
+      const blocos = sorteados.map(({ id, trechos }): ScheduleBlock => ({
+        id, date: DIA, title: id, plannedMinutes: 40, order: 0,
+        accumulatedMs: trechos.reduce((s, [a, z]) => s + z - a, 0),
+        sessions: trechos.map(([a, z]) => ({ start: new Date(a).toISOString(), end: new Date(z).toISOString() })),
+      }));
+      const fim = BASE + JANELA;
+      const real = Object.fromEntries(tempoPorConcorrencia(blocos, fim).map((f) => [f.nivel, f.ms]));
+      assert.deepEqual(real, esperado, `caso ${caso}`);
+      assert.equal(wallClockMs(blocos, fim), Object.values(esperado).reduce((s, x) => s + x, 0), `caso ${caso}`);
+      assert.equal(
+        Object.entries(esperado).reduce((s, [n, x]) => s + Number(n) * x, 0),
+        blocos.reduce((s, b) => s + elapsedMs(b, fim), 0),
+        `caso ${caso}`
+      );
+    }
+  });
+});
