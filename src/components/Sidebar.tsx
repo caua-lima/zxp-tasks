@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { useAuth } from "@/context/AuthContext";
+import { ehDono } from "@/lib/acessos";
 import { ZxpMark } from "./ZxpMark";
 import { calculateTopicProgress } from "@/lib/task-utils";
 import { isWishlist, wishlistTotals } from "@/lib/wishlist";
@@ -50,6 +51,7 @@ export type ViewKey =
   | "today"
   | "mindmap"
   | "review"
+  | "acessos"
   | "project";
 
 /**
@@ -69,6 +71,8 @@ const EXTRA_VIEWS: { key: ViewKey; label: string }[] = [
   { key: "mindmap", label: "Mapa mental" },
   { key: "review", label: "Revisão semanal" },
 ];
+
+const VIEWS_DO_DONO: typeof VIEWS = [...VIEWS, { key: "acessos", label: "Gerenciar acessos" }];
 
 interface SidebarProps {
   selectedTopicId: string | null;
@@ -458,7 +462,7 @@ export function Sidebar({
         </div>
 
         <nav className="space-y-0.5 px-3 pb-3">
-          {VIEWS.map((v) => (
+          {(ehDono(user) ? VIEWS_DO_DONO : VIEWS).map((v) => (
             <button
               key={v.key}
               onClick={() => changeView(v.key)}

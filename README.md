@@ -49,7 +49,9 @@ versão tem diferenças do Next.js "de sempre", documentadas em
      o segredo dentro do arquivo antes de rodar.
    Rodar os três primeiros de novo não tem problema: cada um confere o que já existe
    antes de agir.
-4. `npm run dev` e abra `http://localhost:3000`.
+4. Para a tela "Gerenciar acessos", preencha `SUPABASE_SERVICE_ROLE_KEY` e rode
+   `supabase/dono.sql` com o seu e-mail — só a conta marcada ali vê e usa a tela.
+5. `npm run dev` e abra `http://localhost:3000`.
 
 ## Comandos
 
