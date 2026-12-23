@@ -1,28 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { useExecucao } from "@/context/ExecucaoContext";
+import { useDia } from "@/context/useDia";
 import { ScheduleBlock } from "@/lib/types";
 import {
   DURATION_PRESETS,
   BREAK_MINUTES,
   EXTEND_MINUTES,
-  blocksOfDay,
   elapsedMs,
   formatDuration,
   isOvertime,
   isRunning,
   listarBlocosEmEspera,
   progressPercent,
-  ordenarParaExibicao,
   remainingMs,
-  rotuloDeConcorrencia,
-  scheduleTotals,
-  tempoPorConcorrencia,
-  wallClockMs,
 } from "@/lib/schedule";
-import { addDaysISO, todayISO } from "@/lib/date-utils";
+import { rotuloDeConcorrencia } from "@/lib/tempo";
+import { addDaysISO } from "@/lib/date-utils";
 import { instanteLocal } from "@/lib/programacao";
 import { ResultadoDoInicio } from "@/lib/task-execution";
 import { topicKind } from "@/lib/wishlist";
@@ -306,6 +302,7 @@ export function ScheduleView() {
     addBreak,
     extendPlanned,
     settings,
+    today,
     removeBlock,
     skipBlockToday,
     parkBlockLater,
@@ -316,7 +313,10 @@ export function ScheduleView() {
   const { iniciar, pausar, concluir, mudarSimultaneo } = useExecucao();
   const { showToast } = useToast();
 
-  const [date, setDate] = useState(todayISO());
+  // `null` = acompanha o dia de hoje, inclusive ao virar meia-noite. Um dia
+  // escolhido pela pessoa fica onde ela pôs.
+  const [diaEscolhido, setDate] = useState<string | null>(null);
+  const date = diaEscolhido ?? today;
   const [title, setTitle] = useState("");
   const [minutes, setMinutes] = useState(40);
   const [topicId, setTopicId] = useState("");
@@ -331,10 +331,7 @@ export function ScheduleView() {
   const [editando, setEditando] = useState<ScheduleBlock | null>(null);
   const [programando, setProgramando] = useState(false);
 
-  const blocks = useMemo(
-    () => ordenarParaExibicao(blocksOfDay(schedule, date)),
-    [schedule, date]
-  );
+  const { blocos: blocks, correndo, agora: now, resumo } = useDia(date);
 
   /**
    * Tudo que foi guardado pra depois e ainda não voltou, de QUALQUER dia.
@@ -379,56 +376,7 @@ export function ScheduleView() {
     const mapa = new Map(topics.map((t) => [t.id, t.name]));
     return (id: string | undefined) => (id ? mapa.get(id) : undefined);
   }, [topics]);
-  const anyRunning = blocks.some(isRunning);
-
-  // Relógio da tela: só liga quando algo está rodando. O tempo em si vem do
-  // instante de início salvo — este tick só existe pra redesenhar o número.
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!anyRunning) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [anyRunning]);
-
-  // Voltar pro app depois de um tempo fora: atualiza na hora, sem esperar
-  // o próximo tick de 1s (celular congela timers em segundo plano).
-  useEffect(() => {
-    const refresh = () => setNow(Date.now());
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
-    return () => {
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
-    };
-  }, []);
-
-  // Intervalo tem seu próprio total: somar o café às horas produzidas faria
-  // o número do dia mentir na direção mais fácil de acreditar.
-  const totals = useMemo(
-    () => scheduleTotals(blocks.filter((b) => !b.isBreak), now),
-    [blocks, now]
-  );
-  // O "feitos" do dia é tempo de RELÓGIO. Com dois cronômetros ligados, a soma
-  // por bloco conta o mesmo minuto duas vezes: seis horas divididas entre duas
-  // tarefas viravam "12:00:00 feitos" num dia que teve seis horas.
-  const relogioDoDia = useMemo(
-    () => wallClockMs(blocks.filter((b) => !b.isBreak), now),
-    [blocks, now]
-  );
-  const concorrencia = useMemo(
-    () => tempoPorConcorrencia(blocks.filter((b) => !b.isBreak), now),
-    [blocks, now]
-  );
-  // Conta TODOS os cronômetros do dia, intervalo incluído: um intervalo
-  // correndo junto com uma tarefa distorce o total do mesmo jeito, e o
-  // aviso existe justamente pra isso não passar batido.
-  const rodandoAgora = useMemo(() => blocks.filter(isRunning).length, [blocks]);
-  const intervaloMs = useMemo(
-    () =>
-      blocks.filter((b) => b.isBreak).reduce((soma, b) => soma + elapsedMs(b, now), 0),
-    [blocks, now]
-  );
-  const isToday = date === todayISO();
+  const isToday = date === today;
   const inicioProgramado = (b: ScheduleBlock) => {
     const p = b.programacaoId ? programacoes.find((x) => x.id === b.programacaoId) : undefined;
     return p ? instanteLocal(b.date, p.startTime) : undefined;
@@ -437,7 +385,7 @@ export function ScheduleView() {
   /** Reabrir um bloco de outro dia continua HOJE: a tela vai pra onde o relógio está. */
   function irParaHoje(r: ResultadoDoInicio) {
     const bloco = r.board.schedule.find((b) => b.id === r.blocoId);
-    if (bloco && bloco.date !== date) setDate(bloco.date);
+    if (bloco && bloco.date !== date) setDate(bloco.date === today ? null : bloco.date);
   }
 
   function handleAdd(e: React.FormEvent) {
@@ -494,7 +442,7 @@ export function ScheduleView() {
           <input
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value || todayISO())}
+            onChange={(e) => setDate(e.target.value === today ? null : e.target.value || null)}
             aria-label="Dia do cronograma"
             className="min-h-[40px] rounded-md border border-[var(--border)] bg-[var(--surface2)] px-2 text-sm text-[var(--foreground)] outline-none focus:border-[var(--focus)] [color-scheme:dark]"
           />
@@ -504,17 +452,26 @@ export function ScheduleView() {
           <div className="mt-3 flex flex-wrap gap-4 text-xs">
             <span className="tabular-nums text-[var(--muted)]">
               <strong className="text-[var(--foreground)]">
-                {Math.round(totals.plannedMs / 60000)} min
+                {Math.round(resumo.planejadoMs / 60000)} min
               </strong>{" "}
               planejados
             </span>
             <span className="tabular-nums text-[var(--muted)]">
               <strong style={{ color: "var(--accent)" }}>
-                {formatDuration(relogioDoDia)}
+                {formatDuration(resumo.relogioMs)}
               </strong>{" "}
               feitos
             </span>
-            {concorrencia
+            {resumo.semHorarioMs > 0 && (
+              <span
+                className="tabular-nums text-[var(--muted)]"
+                title="Registrado sem cronômetro: conta como feito, mas não dá pra saber a que horas."
+              >
+                <strong className="text-[var(--foreground)]">+{formatDuration(resumo.semHorarioMs)}</strong>{" "}
+                sem horário
+              </span>
+            )}
+            {resumo.concorrencia
               .filter((f) => f.nivel > 1)
               .map((f) => (
                 <span key={f.nivel} className="tabular-nums text-[var(--muted)]">
@@ -526,14 +483,14 @@ export function ScheduleView() {
               ))}
             <span className="tabular-nums text-[var(--muted)]">
               <strong style={{ color: "var(--success)" }}>
-                {totals.doneCount}/{totals.total}
+                {resumo.feitos}/{resumo.total}
               </strong>{" "}
               blocos
             </span>
-            {intervaloMs > 0 && (
+            {resumo.intervaloMs > 0 && (
               <span className="tabular-nums text-[var(--muted)]">
                 <strong className="text-[var(--foreground)]">
-                  {formatDuration(intervaloMs)}
+                  {formatDuration(resumo.intervaloMs)}
                 </strong>{" "}
                 de intervalo
               </span>
@@ -551,9 +508,9 @@ export function ScheduleView() {
             />
             Deixar mais de um cronômetro rodando
           </label>
-          {rodandoAgora > 1 && (
+          {correndo.length > 1 && (
             <span className="tabular-nums text-[11px] font-medium text-[var(--warning)]">
-              {rodandoAgora} cronômetros ativos · o tempo simultâneo conta uma vez
+              {correndo.length} cronômetros ativos · o tempo simultâneo conta uma vez
             </span>
           )}
         </div>
@@ -849,7 +806,7 @@ export function ScheduleView() {
                   </p>
                 </div>
                 <button
-                  onClick={() => iniciar({ blocoId: b.id }, () => setDate(todayISO()))}
+                  onClick={() => iniciar({ blocoId: b.id }, () => setDate(null))}
                   className="min-h-[40px] shrink-0 rounded-md border border-[var(--accent)] px-3 text-xs font-semibold text-[var(--accent)] hover:bg-[var(--surface2)]"
                 >
                   Retomar hoje

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { useExecucao } from "@/context/ExecucaoContext";
+import { useDia } from "@/context/useDia";
 import { Task, TaskPriority } from "@/lib/types";
 import { PRIORITY_LABEL } from "@/lib/priority";
-import { todayISO, addDaysISO, localDayOf } from "@/lib/date-utils";
+import { addDaysISO, localDayOf } from "@/lib/date-utils";
 import {
   getOverdueTasks,
   getQuickWins,
@@ -18,11 +19,9 @@ import { TaskModal } from "../TaskModal";
 import { TaskRow } from "./TaskRow";
 import { useToast } from "../shared/Toast";
 import {
-  blocksOfDay,
   formatDuration,
   isRunning,
   remainingMs,
-  scheduleTotals,
 } from "@/lib/schedule";
 
 function Section({
@@ -69,9 +68,9 @@ export function TodayView({
   const {
     tasks,
     topics,
-    schedule,
     updateTask,
     archiveTask,
+    today,
     focusToday,
     toggleFocus,
   } = useApp();
@@ -81,7 +80,6 @@ export function TodayView({
   const [modalOpen, setModalOpen] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(false);
 
-  const today = todayISO();
   // O filtro de prioridade vale para as seções de trabalho (atrasadas,
   // próximas, vitórias rápidas). O progresso do dia continua contando tudo:
   // filtrar a régua junto faria o número do cabeçalho mentir.
@@ -110,23 +108,7 @@ export function TodayView({
    * Editar continua sendo só no Cronograma: dois lugares para mexer no mesmo
    * bloco é como esse tipo de coisa começa a divergir.
    */
-  const blocosDeHoje = useMemo(() => blocksOfDay(schedule, today), [schedule, today]);
-  // Relógio só enquanto algum bloco corre — um cronômetro parado num número
-  // velho passa a impressão de que o app travou.
-  const [agora, setAgora] = useState(() => Date.now());
-  const algumRodando = blocosDeHoje.some(isRunning);
-  useEffect(() => {
-    if (!algumRodando) return;
-    const id = setInterval(() => setAgora(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [algumRodando]);
-  // Intervalo fica de fora do total de horas — como já é no Cronograma.
-  // Somar o café ao trabalho faria os dois lugares mostrarem números
-  // diferentes pro mesmo dia.
-  const totaisDoDia = useMemo(
-    () => scheduleTotals(blocosDeHoje.filter((b) => !b.isBreak), agora),
-    [blocosDeHoje, agora]
-  );
+  const { blocos: blocosDeHoje, agora, resumo } = useDia(today);
 
   const overdue = useMemo(() => getOverdueTasks(active, today), [active, today]);
   const dueToday = useMemo(() => getTasksDueToday(active, today), [active, today]);
@@ -214,10 +196,10 @@ export function TodayView({
       {blocosDeHoje.length > 0 && (
         <Section
           title="Cronograma de hoje"
-          hint={`${Math.round(totaisDoDia.plannedMs / 60000)} min planejados · ${formatDuration(
-            totaisDoDia.elapsedMs
+          hint={`${Math.round(resumo.planejadoMs / 60000)} min planejados · ${formatDuration(
+            resumo.relogioMs
           )} feitos — o cronômetro fica na tela Cronograma.`}
-          count={totaisDoDia.doneCount}
+          count={resumo.feitos}
         >
           <ul className="space-y-1.5">
             {blocosDeHoje.map((bloco) => {
