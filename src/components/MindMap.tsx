@@ -391,7 +391,7 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
           `<text x="${tx - 85}" y="${ty - 3}" font-family="Arial, sans-serif" font-size="13" fill="${COR.texto}" opacity="${op}">${esc(truncar(task.title, 24))}</text>`
         );
         partes.push(
-          `<text x="${tx - 72}" y="${ty + 14}" font-family="Arial, sans-serif" font-size="11" fill="${overdue ? COR.risco : COR.apoio}">${esc(STATUS_LABEL[task.status])}${overdue ? ", atrasada" : ""}</text>`
+          `<text x="${tx - 72}" y="${ty + 14}" font-family="Arial, sans-serif" font-size="12" fill="${overdue ? COR.risco : COR.apoio}">${esc(STATUS_LABEL[task.status])}${overdue ? ", atrasada" : ""}</text>`
         );
       });
     });
@@ -406,7 +406,7 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
       lx += 96;
     });
     partes.push(
-      `<text x="${w - pad}" y="${h - 16}" text-anchor="end" font-family="Arial, sans-serif" font-size="11" fill="${COR.apoio}">ZXP Solutions</text>`
+      `<text x="${w - pad}" y="${h - 16}" text-anchor="end" font-family="Arial, sans-serif" font-size="12" fill="${COR.apoio}">ZXP Solutions</text>`
     );
 
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${partes.join("")}</svg>`;
@@ -642,7 +642,7 @@ export function MindMap({ topicId, filters, sortKey = "priority" }: MindMapProps
                               >
                                 {task.title}
                               </span>
-                              <span className="flex items-center gap-1 truncate text-[11px] leading-snug text-[var(--muted)]">
+                              <span className="flex items-center gap-1 truncate text-[12px] leading-snug text-[var(--muted)]">
                                 <span
                                   className="inline-block h-1.5 w-1.5 shrink-0 rounded-full"
                                   style={{ backgroundColor: STATUS_COLOR[task.status] }}
