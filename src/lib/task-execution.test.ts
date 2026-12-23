@@ -8,13 +8,19 @@ import { migrateBoard } from "./task-migrations";
 import {
   concluirBloco,
   concluirTarefa,
+  desfazer,
   emCursoAlemDe,
   execucaoDaTarefa,
+  execucoesPorTarefa,
+  fotografar,
   iniciarBloco,
   iniciarTarefa,
+  manterSoUm,
   Momento,
   mudarStatus,
+  pararIndisponiveis,
   pararTarefas,
+  verboDeInicio,
 } from "./task-execution";
 
 const MIN = 60_000;
@@ -327,5 +333,106 @@ describe("teto de tempo do projeto", () => {
     });
     assert.equal(salvo.schedule[0].limiteDesdeMs, 30 * MIN);
     assert.equal(migrateBoard({ ...comTeto(), schedule: [{ ...bloco("a"), limiteDesdeMs: "x" }] }).schedule[0].limiteDesdeMs, undefined);
+  });
+});
+
+describe("desfazer não é reabrir", () => {
+  test("concluir e desfazer: a contagem segue desde o início original", () => {
+    const antes = iniciarTarefa(quadro(), "A", em("10:00")).board;
+    const foto = fotografar(antes, { taskId: "A" });
+    const b = desfazer(concluirTarefa(antes, "A", em("10:10")), foto, em("10:11"));
+    assert.equal(status(b, "A"), "doing");
+    assert.equal(ativos(b)[0].startedAt, iso("10:00"));
+    assert.equal(tempo(b, "A", em("10:15")), 15);
+  });
+
+  test("some a próxima ocorrência que a conclusão tinha criado", () => {
+    const antes = quadro({ tasks: [tarefa("A", { dueDate: HOJE, recurrence: { frequency: "daily" } })] });
+    const foto = fotografar(antes, { taskId: "A" });
+    const feito = concluirTarefa(antes, "A", em("10:10"));
+    assert.equal(feito.tasks.length, 2);
+    const b = desfazer(feito, foto, em("10:11"));
+    assert.equal(b.tasks.length, 1);
+    assert.equal(concluirTarefa(b, "A", em("10:20")).tasks.length, 2);
+  });
+
+  test("se outra já começou, a desfeita volta pausada onde parou", () => {
+    const antes = iniciarTarefa(quadro(), "A", em("10:00")).board;
+    const foto = fotografar(antes, { taskId: "A" });
+    let b = concluirTarefa(antes, "A", em("10:10"));
+    b = desfazer(iniciarTarefa(b, "B", em("10:11")).board, foto, em("10:12"));
+    assert.deepEqual(ativos(b).map((x) => x.taskId), ["B"]);
+    assert.equal(tempo(b, "A", em("11:00")), 10);
+  });
+});
+
+test("desligar o modo simultâneo mantém só a escolhida e guarda o tempo da outra", () => {
+  let b = iniciarTarefa(quadro(paralelo), "A", em("10:00")).board;
+  b = iniciarTarefa(b, "B", em("10:00")).board;
+  b = manterSoUm(b, execucaoDaTarefa(b.schedule, "B")!.id, em("10:20").agoraMs);
+  assert.equal(b.settings.parallelTimers, false);
+  assert.deepEqual(ativos(b).map((x) => x.taskId), ["B"]);
+  assert.equal(tempo(b, "A", em("11:00")), 20);
+});
+
+describe("o cartão diz o estado real", () => {
+  const verbo = (b: Board) => verboDeInicio(b.tasks[0], execucoesPorTarefa(b.schedule).get("A"));
+  const estado = (b: Board) => execucoesPorTarefa(b.schedule).get("A")?.estado;
+
+  test("iniciar, pausar, guardar e concluir trocam estado e verbo", () => {
+    let b = quadro();
+    assert.deepEqual([estado(b), verbo(b)], [undefined, "Iniciar"]);
+    b = iniciarTarefa(b, "A", em("10:00")).board;
+    assert.equal(estado(b), "correndo");
+    b = pararTarefas(b, ["A"], em("10:10").agoraMs);
+    assert.deepEqual([estado(b), verbo(b)], ["pausada", "Continuar"]);
+    const guardada = { ...b, schedule: b.schedule.map((x) => ({ ...x, parkedAt: iso("10:20") })) };
+    assert.deepEqual([estado(guardada), verbo(guardada)], ["guardada", "Retomar"]);
+    b = concluirTarefa(b, "A", em("10:30"));
+    assert.deepEqual([estado(b), verbo(b)], ["parada", "Reabrir e iniciar"]);
+  });
+});
+
+describe("sair do quadro para o relógio e guarda o tempo", () => {
+  const correndo = iniciarTarefa(quadro(), "A", em("10:00")).board;
+  const casos: [string, Partial<Board>][] = [
+    ["tarefa na lixeira", { tasks: [tarefa("A", { deletedAt: iso("10:10") })] }],
+    ["tarefa arquivada", { tasks: [tarefa("A", { archivedAt: iso("10:10") })] }],
+    ["projeto arquivado", { topics: [topico({ archivedAt: iso("10:10") })] }],
+    ["projeto que virou lista de desejos", { topics: [topico({ kind: "wishlist" })] }],
+  ];
+  for (const [nome, over] of casos) {
+    test(nome, () => {
+      const b = pararIndisponiveis({ ...correndo, ...over }, em("10:10").agoraMs);
+      assert.equal(ativos(b).length, 0);
+      assert.equal(b.schedule[0].accumulatedMs, 10 * MIN);
+      assert.equal(b.schedule[0].completedAt, undefined);
+    });
+  }
+});
+
+describe("bloco de outro dia não ganha o tempo de agora", () => {
+  test("pausado ontem continua hoje pelo cartão e pelo bloco, no mesmo lugar", () => {
+    const b = quadro({ schedule: [bloco("o", { date: ONTEM, taskId: "A", accumulatedMs: 10 * MIN })] });
+    const [pelaTarefa, peloBloco] = [iniciarTarefa(b, "A", em("10:00")), iniciarBloco(b, "o", em("10:00"))];
+    assert.deepEqual(pelaTarefa.board, peloBloco.board);
+    assert.equal(pelaTarefa.board.schedule[0], b.schedule[0]);
+    assert.equal(ativos(pelaTarefa.board)[0].date, HOJE);
+  });
+
+  test("planejado pra amanhã e começado hoje: o compromisso de amanhã fica", () => {
+    const b = quadro({ schedule: [bloco("am", { date: "2026-12-24" })] });
+    const r = iniciarBloco(b, "am", em("10:00")).board;
+    assert.deepEqual(r.schedule[0], b.schedule[0]);
+    assert.equal(ativos(r)[0].date, HOJE);
+  });
+
+  test("bloco avulso continuado dia após dia não acumula nome no id", () => {
+    let b = quadro({ schedule: [bloco("x", { date: "2026-12-21", accumulatedMs: MIN, parkedAt: iso("10:00", "2026-12-21") })] });
+    for (const dia of ["2026-12-22", "2026-12-23"]) {
+      b = iniciarBloco(b, b.schedule[b.schedule.length - 1].id, em("10:00", dia)).board;
+      b = { ...b, schedule: b.schedule.map((x) => (isRunning(x) ? pauseBlock(x, em("10:05", dia).agoraMs) : x)) };
+    }
+    assert.deepEqual(b.schedule.map((x) => x.id), ["x", "cont-x-2026-12-22", "cont-x-2026-12-23"]);
   });
 });

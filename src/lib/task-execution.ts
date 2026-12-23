@@ -10,6 +10,7 @@ import {
   retomarBloco,
   startBlock,
 } from "./schedule";
+import { idDaProximaOcorrencia } from "./recurrence";
 import { concluirTarefaNoBoard } from "./task-completion";
 import { Board, ScheduleBlock, Task, TaskStatus } from "./types";
 import { isWishlist } from "./wishlist";
@@ -37,6 +38,9 @@ export interface Momento {
   /** Dia local "AAAA-MM-DD". */
   hoje: string;
 }
+
+/** O que a pessoa tocou: o cartão da tarefa ou o bloco do Cronograma. */
+export type Alvo = { taskId: string; blocoId?: undefined } | { blocoId: string; taskId?: undefined };
 
 export interface OpcoesDeInicio {
   /** Liga o modo simultâneo na mesma transição: nada é pausado, nem por um instante. */
@@ -201,9 +205,19 @@ function comBlocoNovo(board: Board, novo: ScheduleBlock): Board {
   return { ...board, schedule: [...board.schedule, novo] };
 }
 
+/**
+ * Id da execução de hoje. Sai da tarefa quando há uma; bloco avulso usa o id do
+ * primeiro da cadeia, pra não crescer um pedaço a cada dia que continua.
+ */
+function idDeHoje(bloco: Pick<ScheduleBlock, "id" | "taskId">, hoje: string): string {
+  if (bloco.taskId) return `exec-${bloco.taskId}-${hoje}`;
+  const raiz = /^cont-(.+)-\d{4}-\d{2}-\d{2}(?:-\d+)?$/.exec(bloco.id)?.[1] ?? bloco.id;
+  return `cont-${raiz}-${hoje}`;
+}
+
 /** Traz pra hoje um bloco de outro dia, sem mexer no que ficou registrado lá. */
 function continuarHoje(board: Board, bloco: ScheduleBlock, m: Momento): { board: Board; id: string } {
-  const id = idLivre(board.schedule, `cont-${bloco.id}-${m.hoje}`);
+  const id = idLivre(board.schedule, idDeHoje(bloco, m.hoje));
   const ordem = proximaOrdem(board.schedule, m.hoje);
   if (isParked(bloco)) {
     const { antigo, novo } = retomarBloco(bloco, m.hoje, iso(m.agoraMs), id, ordem);
@@ -251,16 +265,23 @@ export function iniciarTarefa(
   const deHoje = blocoDeHoje(board, task, m.hoje);
   if (deHoje) return ligar(board, deHoje.id, m, opcoes);
 
-  // Guardada em outro dia: continua hoje, e o tempo de lá fica lá.
-  const guardado = board.schedule
-    .filter((b) => b.taskId === taskId && isParked(b) && !jaFoiRetomado(board.schedule, b))
-    .sort(maisRecente("parkedAt"))[0];
-  if (guardado) {
-    const r = continuarHoje(board, guardado, m);
+  // Pausada ou guardada em outro dia: continua hoje, e o tempo de lá fica lá.
+  const deAntes = board.schedule
+    .filter(
+      (b) =>
+        b.taskId === taskId &&
+        !b.isBreak &&
+        b.date < m.hoje &&
+        b.accumulatedMs > 0 &&
+        (isParked(b) ? !jaFoiRetomado(board.schedule, b) : !isFinished(b))
+    )
+    .sort((a, b) => (a.date === b.date ? b.order - a.order : a.date < b.date ? 1 : -1))[0];
+  if (deAntes) {
+    const r = continuarHoje(board, deAntes, m);
     return ligar(r.board, r.id, m, opcoes);
   }
 
-  const id = idLivre(board.schedule, `exec-${taskId}-${m.hoje}`);
+  const id = idLivre(board.schedule, idDeHoje({ id: "", taskId }, m.hoje));
   const novo: ScheduleBlock = {
     id,
     date: m.hoje,
@@ -280,8 +301,9 @@ export function iniciarTarefa(
 /**
  * Começa, continua, retoma ou reabre a partir do bloco do Cronograma.
  *
- * Bloco aberto começa onde está. Bloco já encerrado em outro dia não reabre no
- * passado: o trabalho continua hoje, num bloco só.
+ * Bloco de hoje começa onde está. O de outro dia não ganha o tempo de agora: o
+ * trabalho continua hoje, num bloco só, e o de lá fica como foi (ou como está
+ * planejado, se ainda não chegou).
  */
 export function iniciarBloco(
   board: Board,
@@ -299,10 +321,10 @@ export function iniciarBloco(
   const correndo = isRunning(pedido) ? pedido : task && execucaoDaTarefa(board.schedule, task.id);
   if (correndo) return manterCorrendo(board, correndo, m, opcoes);
 
-  if (!isFinished(pedido)) return ligar(board, pedido.id, m, opcoes);
+  if (!isFinished(pedido) && pedido.date === m.hoje) return ligar(board, pedido.id, m, opcoes);
 
   const ponta = pontaDaCadeia(board.schedule, pedido);
-  if (!isFinished(ponta) || ponta.date === m.hoje) return ligar(board, ponta.id, m, opcoes);
+  if (ponta.date === m.hoje) return ligar(board, ponta.id, m, opcoes);
 
   const deHoje = task && blocoDeHoje(board, task, m.hoje);
   if (deHoje) return ligar(board, deHoje.id, m, opcoes);
@@ -316,6 +338,17 @@ export function pararTarefas(board: Board, taskIds: Iterable<string>, agoraMs: n
   const corre = (b: ScheduleBlock) => !!b.taskId && ids.has(b.taskId) && isRunning(b);
   if (!board.schedule.some(corre)) return board;
   return { ...board, schedule: board.schedule.map((b) => (corre(b) ? pauseBlock(b, agoraMs) : b)) };
+}
+
+/**
+ * Para o que não pode mais correr depois de uma edição: tarefa que saiu do
+ * quadro, projeto arquivado, projeto que virou lista de desejos.
+ */
+export function pararIndisponiveis(board: Board, agoraMs: number): Board {
+  const taskIds = board.tasks
+    .filter((t) => impedimento(board, t) || board.topics.find((p) => p.id === t.topicId)?.archivedAt)
+    .map((t) => t.id);
+  return pararTarefas(board, taskIds, agoraMs);
 }
 
 /**
@@ -396,4 +429,115 @@ export function mudarStatus(
     ...parado,
     tasks: parado.tasks.map((t) => (t.id === taskId ? { ...t, status, completedAt: undefined, updatedAt: nowIso } : t)),
   });
+}
+
+/** Pausa um bloco. Repetir não grava outra sessão. */
+export function pausarBloco(board: Board, blocoId: string, agoraMs: number): Board {
+  const bloco = board.schedule.find((b) => b.id === blocoId);
+  if (!bloco || !isRunning(bloco)) return board;
+  return { ...board, schedule: board.schedule.map((b) => (b.id === blocoId ? pauseBlock(b, agoraMs) : b)) };
+}
+
+/**
+ * Desliga o modo simultâneo deixando correr só o bloco escolhido.
+ *
+ * Quem fica é decisão da pessoa: com duas contagens abertas, o app não tem como
+ * saber em qual ela continua trabalhando.
+ */
+export function manterSoUm(board: Board, blocoId: string | null, agoraMs: number): Board {
+  return {
+    ...board,
+    settings: { ...board.settings, parallelTimers: false },
+    schedule: blocoId
+      ? board.schedule.map((b) => (isRunning(b) && b.id !== blocoId ? pauseBlock(b, agoraMs) : b))
+      : board.schedule,
+  };
+}
+
+/** Como a tarefa e os blocos dela estavam antes de um gesto. */
+export interface Foto {
+  task?: Task;
+  blocos: ScheduleBlock[];
+}
+
+export function fotografar(board: Board, alvo: { taskId?: string; blocoId?: string }): Foto {
+  const taskId = alvo.taskId ?? board.schedule.find((b) => b.id === alvo.blocoId)?.taskId;
+  return {
+    task: taskId ? board.tasks.find((t) => t.id === taskId) : undefined,
+    blocos: board.schedule.filter((b) => b.id === alvo.blocoId || (!!taskId && b.taskId === taskId)),
+  };
+}
+
+/**
+ * Desfazer é "isso não aconteceu": tarefa e blocos voltam ao que eram, e o que
+ * corria segue correndo desde o início original. É diferente de reabrir, que
+ * começa a contar de agora.
+ */
+export function desfazer(board: Board, foto: Foto, m: Momento): Board {
+  const antes = new Map(foto.blocos.map((b) => [b.id, b]));
+  const outroCorre =
+    board.settings?.parallelTimers !== true && board.schedule.some((b) => isRunning(b) && !antes.has(b.id));
+  const nascida = foto.task && !foto.task.recurrenceSpawned ? idDaProximaOcorrencia(foto.task.id) : undefined;
+  return {
+    ...board,
+    schedule: board.schedule.map((atual) => {
+      const velho = antes.get(atual.id);
+      if (!velho) return atual;
+      // Nesse meio tempo começou outra: a de antes volta, mas pausada onde parou.
+      if (outroCorre && isRunning(velho)) {
+        const parou = Date.parse(atual.completedAt ?? atual.parkedAt ?? atual.skippedAt ?? iso(m.agoraMs));
+        return pauseBlock(velho, parou);
+      }
+      return velho;
+    }),
+    tasks: board.tasks
+      // A próxima ocorrência que esta conclusão criou sai junto, desde que
+      // ninguém tenha mexido nela nem ela exista no Market.
+      .filter((t) => t.id !== nascida || t.market !== undefined || t.updatedAt !== t.createdAt || t.status !== "todo")
+      .map((t) => (foto.task && t.id === foto.task.id ? { ...foto.task, updatedAt: iso(m.agoraMs) } : t)),
+  };
+}
+
+/** O que o cartão mostra: em que pé está o cronômetro da tarefa e quanto já soma. */
+export interface ExecucaoNoCartao {
+  estado: "correndo" | "pausada" | "guardada" | "parada";
+  /** O bloco que corre, ou o que continuaria. */
+  bloco?: ScheduleBlock;
+  /** Todos os blocos da tarefa, pra somar o tempo dela. */
+  blocos: ScheduleBlock[];
+}
+
+/**
+ * Uma passada só pelo cronograma, em vez de cada cartão varrer tudo. Não
+ * depende do relógio: só muda quando o quadro muda, e quem conta os segundos é
+ * o componente do tempo.
+ */
+export function execucoesPorTarefa(schedule: ScheduleBlock[]): Map<string, ExecucaoNoCartao> {
+  const porTarefa = new Map<string, ScheduleBlock[]>();
+  for (const b of schedule) {
+    if (!b.taskId || b.isBreak) continue;
+    const lista = porTarefa.get(b.taskId);
+    if (lista) lista.push(b);
+    else porTarefa.set(b.taskId, [b]);
+  }
+  const resultado = new Map<string, ExecucaoNoCartao>();
+  for (const [taskId, blocos] of porTarefa) {
+    const recentes = [...blocos].sort((a, b) => (a.date === b.date ? b.order - a.order : a.date < b.date ? 1 : -1));
+    const correndo = execucaoDaTarefa(blocos, taskId);
+    const pausado = recentes.find((b) => !isFinished(b) && b.accumulatedMs > 0);
+    const guardado = recentes.find((b) => isParked(b) && !jaFoiRetomado(schedule, b));
+    resultado.set(taskId, {
+      estado: correndo ? "correndo" : pausado ? "pausada" : guardado ? "guardada" : "parada",
+      bloco: correndo ?? pausado ?? guardado,
+      blocos,
+    });
+  }
+  return resultado;
+}
+
+/** O gesto que o cartão oferece, no verbo certo pro estado em que a tarefa está. */
+export function verboDeInicio(task: Task, execucao: ExecucaoNoCartao | undefined): string {
+  if (task.status === "done") return "Reabrir e iniciar";
+  if (execucao?.estado === "guardada") return "Retomar";
+  return execucao?.estado === "pausada" ? "Continuar" : "Iniciar";
 }
