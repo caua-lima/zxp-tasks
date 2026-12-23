@@ -238,7 +238,12 @@ function HomeInner() {
         <PuxarParaRecarregar className="min-h-0 flex-1 overflow-y-auto">
           {view === "schedule" && (
             <>
-              <ScheduleView />
+              <ScheduleView
+                onVerNoQuadro={(topicId) => {
+                  setSelectedTopicId(topicId);
+                  setView("project");
+                }}
+              />
               <ResumoDosProjetos
                 onAbrir={(id) => {
                   setSelectedTopicId(id);
