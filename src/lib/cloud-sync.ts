@@ -46,7 +46,7 @@ export const sincronia = criarSincronia(tabela, aba);
 /**
  * Lê o board da nuvem e fica ouvindo mudanças.
  *
- * `onChange` recebe `"empty"` quando o usuário ainda não tem linha na tabela
+ * `onChange` recebe `null` quando o usuário ainda não tem linha na tabela
  * (conta nova, nunca sincronizou). Devolve a função que cancela a assinatura.
  *
  * O socket cai o tempo todo no celular, por isso quem chama também relê com
@@ -54,7 +54,7 @@ export const sincronia = criarSincronia(tabela, aba);
  */
 export function subscribeToCloudBoard(
   uid: string,
-  onChange: (versao: VersaoDaNuvem | "empty") => void,
+  onChange: (versao: VersaoDaNuvem | null) => void,
   onError: (error: unknown) => void
 ): () => void {
   if (!supabase) {
@@ -68,7 +68,7 @@ export function subscribeToCloudBoard(
   sincronia
     .ler(uid)
     .then((versao) => {
-      if (!cancelled) onChange(versao ?? "empty");
+      if (!cancelled) onChange(versao);
     })
     .catch((erro) => {
       if (!cancelled) onError(erro);

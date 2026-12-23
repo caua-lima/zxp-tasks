@@ -193,6 +193,8 @@ interface AppContextValue {
   importData: (json: string, mode: "merge" | "replace") => MergeReport | null;
   /** Sincronização com a nuvem (opcional — só ativa com usuário logado). */
   syncStatus: SyncStatus;
+  /** Tela vazia porque as tarefas da conta ainda não chegaram da nuvem. */
+  primeiraCarga: "carregando" | "falhou" | null;
   lastSyncedAt: string | null;
   /**
    * `null` quando o armazenamento local está bem. Quando não está, o board
@@ -309,11 +311,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, []);
 
+  /** Resultado de uma leitura da nuvem. `null` = a conta ainda não tem linha lá. */
+  const aoLer = useCallback((uid: string, versao: VersaoDaNuvem | null): boolean => {
+    if (versao) return receberDaNuvem(uid, versao);
+    // Conta nova: o que está na tela semeia a nuvem, pelo mesmo envio de
+    // sempre. A linha sumir depois do login não apaga o quadro daqui.
+    if (!initialSyncDone.current) {
+      initialSyncDone.current = true;
+      setTentativaDeEnvio((n) => n + 1);
+    }
+    return true;
+  }, [receberDaNuvem]);
+
   useEffect(() => {
+    // Sincroniza o estado local com o estado externo (login) — o caso que
+    // a própria regra recomenda resolver com um efeito, não com derivação.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLastSyncedAt(null);
     if (!userId) {
-      // Sincroniza o estado local com o estado externo (login) — o caso que
-      // a própria regra recomenda resolver com um efeito, não com derivação.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSyncStatus("offline");
       initialSyncDone.current = false;
       return;
@@ -322,21 +337,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSyncStatus("syncing");
     const unsubscribe = subscribeToCloudBoard(
       userId,
-      (versao) => {
-        // Primeira leitura E cada mudança vinda de outro aparelho passam pela
-        // mesma mescla. Antes, a mudança remota SUBSTITUÍA o quadro inteiro e
-        // levava junto o que foi editado aqui no último segundo, ainda não
-        // enviado.
-        if (versao !== "empty") {
-          receberDaNuvem(userId, versao);
-          return;
-        }
-        // Conta nova: o que está na tela semeia a nuvem, pelo mesmo envio de
-        // sempre. A linha sumir depois do login não apaga o quadro daqui.
-        if (initialSyncDone.current) return;
-        initialSyncDone.current = true;
-        setTentativaDeEnvio((n) => n + 1);
-      },
+      // Primeira leitura E cada mudança vinda de outro aparelho passam pela
+      // mesma mescla. Antes, a mudança remota SUBSTITUÍA o quadro inteiro e
+      // levava junto o que foi editado aqui no último segundo, ainda não enviado.
+      (versao) => void aoLer(userId, versao),
       () => setSyncStatus("error")
     );
 
@@ -344,7 +348,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       initialSyncDone.current = false;
     };
-  }, [userId, receberDaNuvem]);
+  }, [userId, aoLer]);
 
   /**
    * Inscreve este aparelho no push assim que houver login e permissão.
@@ -440,21 +444,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState !== "visible") return;
       // Uma leitura que cruzou com um envio volta velha; a segunda já vem certa.
       for (let i = 0; i < 2; i++) {
-        const versao = await sincronia.ler(userId!).catch(() => null);
-        if (saiu || !versao || receberDaNuvem(userId!, versao)) return;
+        const versao = await sincronia.ler(userId!).catch(() => undefined);
+        if (saiu || versao === undefined || aoLer(userId!, versao)) return;
       }
     }
+
+    // Enquanto a primeira leitura não vier, nada daqui sobe e a tela pode estar
+    // vazia: insiste sozinho. Depois dela, só os eventos abaixo releem.
+    const insistir = setInterval(() => {
+      if (!initialSyncDone.current) void reconciliar();
+    }, 10_000);
 
     document.addEventListener("visibilitychange", reconciliar);
     window.addEventListener("focus", reconciliar);
     window.addEventListener("online", reconciliar);
     return () => {
       saiu = true;
+      clearInterval(insistir);
       document.removeEventListener("visibilitychange", reconciliar);
       window.removeEventListener("focus", reconciliar);
       window.removeEventListener("online", reconciliar);
     };
-  }, [userId, receberDaNuvem]);
+  }, [userId, aoLer]);
 
   useEffect(() => {
     if (!ready || !userId || quadroDeOutraConta || !initialSyncDone.current) return;
@@ -1171,6 +1182,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [board]
   );
 
+  const esperandoNuvem = !!userId && !lastSyncedAt && board.topics.length === 0 && board.tasks.length === 0;
+  const primeiraCarga = !esperandoNuvem ? null : syncStatus === "error" ? "falhou" : "carregando";
+
   const value = useMemo<AppContextValue>(
     () => ({
       topics: board.topics,
@@ -1233,6 +1247,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       alternarDespertador,
       removerProgramacao,
       syncStatus,
+      primeiraCarga,
       lastSyncedAt,
       storageError,
     }),
@@ -1290,6 +1305,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       alternarDespertador,
       removerProgramacao,
       syncStatus,
+      primeiraCarga,
       lastSyncedAt,
       storageError,
     ]
