@@ -1,3 +1,4 @@
+import { normalizarSessoes } from "./tempo";
 import {
   Board,
   ChecklistItem,
@@ -245,18 +246,25 @@ const GRUPO_PADRAO: Record<TopicKind, { id: string; name: string; order: number 
 
 type SessaoBruta = { start: string; end: string };
 
+/** Início ilegível viraria duração `NaN` na tela; sem ele o bloco só fica parado. */
+function asInstante(v: unknown): string | undefined {
+  const texto = asString(v);
+  return texto && !Number.isNaN(Date.parse(texto)) ? texto : undefined;
+}
+
 /**
  * Só aceita intervalo que faz sentido — início e fim de verdade, fim depois
- * do início. Uma sessão inválida vinda de um backup editado à mão não pode
- * virar duração negativa dentro do total do dia.
+ * do início, cada trecho uma vez. Sessão inválida ou repetida vinda de um
+ * backup editado à mão não pode virar tempo a mais no total do dia.
  */
 function migrateSessions(v: unknown): SessaoBruta[] | undefined {
   if (!Array.isArray(v)) return undefined;
   const sessions = v
     .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
     .map((s) => ({ start: asString(s.start), end: asString(s.end) }))
-    .filter((s): s is SessaoBruta => !!s.start && !!s.end && s.end > s.start);
-  return sessions.length > 0 ? sessions : undefined;
+    .filter((s): s is SessaoBruta => !!s.start && !!s.end);
+  const limpas = normalizarSessoes(sessions);
+  return limpas.length > 0 ? limpas : undefined;
 }
 
 function migrateScheduleBlock(raw: unknown): ScheduleBlock | null {
@@ -274,7 +282,7 @@ function migrateScheduleBlock(raw: unknown): ScheduleBlock | null {
     date,
     title,
     plannedMinutes: planned,
-    startedAt: asString(r.startedAt),
+    startedAt: asInstante(r.startedAt),
     // Tempo acumulado inválido viraria NaN e contaminaria o total do dia.
     accumulatedMs:
       typeof r.accumulatedMs === "number" && Number.isFinite(r.accumulatedMs) && r.accumulatedMs >= 0
