@@ -701,7 +701,9 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
       {confirmTrash && task && (
         <ConfirmDialog
           title="Mover para lixeira"
-          message="A tarefa vai para a lixeira e pode ser restaurada depois. Ela não é apagada agora."
+          message={`A tarefa vai para a lixeira e pode ser restaurada depois. Ela não é apagada agora.${
+            typeof task.market === "object" ? " No ZXP Market ela é excluída, para todo o time." : ""
+          }`}
           confirmLabel="Mover para lixeira"
           danger
           onCancel={() => setConfirmTrash(false)}
