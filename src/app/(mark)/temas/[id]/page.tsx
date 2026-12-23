@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icone as Traco } from "@/components/ui/Icone";
 import { notFound } from "next/navigation";
 import { prisma } from "@/mark/lib/db";
 import { sessaoValida } from "@/mark/lib/auth";
@@ -70,8 +71,8 @@ export default async function PaginaTema({ params }: { params: Promise<{ id: str
   if (id === "outro") {
     return (
       <main className="pb-6">
-        <Link href="/marcos" className="mb-3 inline-block text-[13px] text-apagado active:text-suave">
-          ← Marcos
+        <Link href="/marcos" className="botao botao-menor">
+          <Traco nome="anterior" tamanho={16} /> Marcos
         </Link>
         <h1 className="mb-4 text-[26px] font-semibold tracking-tight">Remédios</h1>
         <div className="cartao p-5">
@@ -103,8 +104,8 @@ export default async function PaginaTema({ params }: { params: Promise<{ id: str
 
   return (
     <main className="pb-6">
-      <Link href="/marcos" className="mb-3 inline-block text-[13px] text-apagado active:text-suave">
-        ← Marcos
+      <Link href="/marcos" className="botao botao-menor">
+        <Traco nome="anterior" tamanho={16} /> Marcos
       </Link>
       <TemaConteudo tema={tema} progresso={progresso} />
     </main>

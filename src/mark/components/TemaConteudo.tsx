@@ -35,7 +35,7 @@ function Refs({ ids, numeros }: { ids?: string[]; numeros: Map<string, number> }
   const lista = (ids ?? []).map((i) => numeros.get(i)).filter((n): n is number => n !== undefined);
   if (lista.length === 0) return null;
   return (
-    <sup className="ml-1 whitespace-nowrap text-[11px] text-apagado" aria-label={`Fontes ${lista.join(", ")}`}>
+    <sup className="ml-1 whitespace-nowrap text-[12px] text-apagado" aria-label={`Fontes ${lista.join(", ")}`}>
       [{lista.join(", ")}]
     </sup>
   );
@@ -44,7 +44,7 @@ function Refs({ ids, numeros }: { ids?: string[]; numeros: Map<string, number> }
 function Bloco({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="cartao p-5">
-      <h2 id={id} className="text-[12px] font-semibold tracking-[0.12em] text-apagado uppercase">
+      <h2 id={id} className="text-[13px] text-apagado">
         {titulo}
       </h2>
       <div className="mt-3">{children}</div>
@@ -79,11 +79,11 @@ export function TemaConteudo({ tema, progresso }: { tema: Tema; progresso: React
   return (
     <div className="space-y-4">
       <header>
-        <p className="text-[12px] font-semibold tracking-[0.12em] text-brand uppercase">{ROTULO_CATEGORIA[tema.categoria]}</p>
+        <p className="text-[12px] font-semibold text-brand">{ROTULO_CATEGORIA[tema.categoria]}</p>
         <h1 className="mt-1 text-[26px] font-semibold tracking-tight">{tema.titulo}</h1>
         <p className="mt-2 text-[14.5px] leading-relaxed text-suave">{tema.descricao}</p>
         <p
-          className="mt-3 inline-block rounded-full border border-borda bg-white/[0.03] px-3 py-1 text-[12px] text-suave"
+          className="mt-3 inline-block rounded-lg border border-borda bg-white/[0.03] px-3 py-1 text-[12px] text-suave"
           title={status.aviso}
         >
           {status.rotulo} · revisado em {data(tema.revisadoEm)}
