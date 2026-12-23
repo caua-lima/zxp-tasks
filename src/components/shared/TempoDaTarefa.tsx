@@ -1,7 +1,8 @@
 "use client";
 
 import { useAgora } from "@/lib/agora";
-import { elapsedMs, formatDuration } from "@/lib/schedule";
+import { formatDuration } from "@/lib/schedule";
+import { tempoDosBlocos } from "@/lib/tempo";
 import { ExecucaoNoCartao } from "@/lib/task-execution";
 
 const ROTULO: Record<ExecucaoNoCartao["estado"], string> = {
@@ -26,7 +27,8 @@ export function TempoDaTarefa({
 }) {
   const correndo = execucao.estado === "correndo";
   const agora = useAgora(correndo);
-  const total = execucao.blocos.reduce((soma, b) => soma + elapsedMs(b, agora), 0);
+  const tempo = tempoDosBlocos(execucao.blocos, agora);
+  const total = tempo.relogioMs + tempo.semHorarioMs;
   if (total === 0 && !correndo) return null;
   return (
     <p className={`flex items-center gap-1.5 text-xs text-[var(--muted)] ${className}`}>
