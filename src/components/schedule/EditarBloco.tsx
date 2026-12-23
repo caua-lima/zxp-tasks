@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { ScheduleBlock, Topic } from "@/lib/types";
+import { corrigirTempo } from "@/lib/tempo";
 import { DURATION_PRESETS, elapsedMs, isRunning, MINUTE_MS } from "@/lib/schedule";
 import { Modal } from "../shared/Modal";
 
@@ -35,9 +36,12 @@ export function EditarBloco({
   // Quanto já foi cronometrado, em minutos — pra corrigir quem esqueceu de
   // concluir e só percebeu horas depois, com o relógio já bem passado do
   // combinado.
-  const [tempoGasto, setTempoGasto] = useState(() =>
-    Math.round(elapsedMs(block) / MINUTE_MS)
-  );
+  const [minutosFeitos] = useState(() => Math.round(elapsedMs(block) / MINUTE_MS));
+  const [tempoGasto, setTempoGasto] = useState(minutosFeitos);
+  function tempoCorrigido() {
+    const { accumulatedMs, sessions } = corrigirTempo(block, Math.max(0, Math.round(tempoGasto)) * MINUTE_MS);
+    return { accumulatedMs, sessions };
+  }
 
   // Um bloco que já tem tarefa não pode trocar de projeto por aqui: a tarefa
   // ficaria numa pasta e o bloco apontando pra outra.
@@ -58,7 +62,9 @@ export function EditarBloco({
       // Só mexe no tempo já gasto quando o cronômetro está parado: com ele
       // rodando, o valor mostrado na tela já está andando e salvar por cima
       // congelaria um número que segundos depois estaria errado de novo.
-      ...(rodando ? {} : { accumulatedMs: Math.max(0, Math.round(tempoGasto)) * MINUTE_MS }),
+      // Sem mexer no campo, os segundos medidos ficam: regravar o número
+      // arredondado apagava até meio minuto a cada edição do nome.
+      ...(rodando || tempoGasto === minutosFeitos ? {} : tempoCorrigido()),
     });
     if (block.taskId && nome !== block.title) {
       updateTask(block.taskId, { title: nome });
