@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
+import { useAuth } from "@/context/AuthContext";
+import type { EstadoDaPonte } from "@/context/usePonteMarket";
+import { ehDono } from "@/lib/acessos";
+import { projetoEspelhado } from "@/lib/ponte-market";
 import { Task } from "@/lib/types";
 import {
   getNextAction,
@@ -46,6 +50,63 @@ function Block({
   );
 }
 
+/** Só o dono vê: a aba de Tarefas do Market que se une aqui é a dele. */
+function EspelhoNoMarket({
+  ligado,
+  outro,
+  ponte,
+  onMudar,
+}: {
+  ligado: boolean;
+  outro?: string;
+  ponte: EstadoDaPonte;
+  onMudar: (ligado: boolean) => void;
+}) {
+  // Trocar o projeto unido tira do Market as tarefas do outro: pede confirmação.
+  const [confirmar, setConfirmar] = useState(false);
+
+  if (!ligado) {
+    return (
+      <>
+        <button
+          onClick={() => (outro ? setConfirmar(true) : onMudar(true))}
+          className="mt-1 block text-left text-xs text-[var(--muted)] hover:text-[var(--foreground)]"
+        >
+          + Unir com as tarefas do ZXP Market
+        </button>
+        {confirmar && (
+          <ConfirmDialog
+            title="Trocar o projeto unido ao Market?"
+            message={`Hoje é "${outro}". As tarefas dele que você criou saem do ZXP Market e entram as deste projeto.`}
+            confirmLabel="Trocar"
+            onConfirm={() => {
+              setConfirmar(false);
+              onMudar(true);
+            }}
+            onCancel={() => setConfirmar(false)}
+          />
+        )}
+      </>
+    );
+  }
+
+  const texto =
+    ponte.estado === "erro"
+      ? ponte.mensagem
+      : ponte.estado === "sincronizando"
+        ? "sincronizando…"
+        : "em dia";
+  return (
+    <p className="mt-1 text-xs text-[var(--muted)]" aria-live="polite">
+      🔗 Unido ao ZXP Market ·{" "}
+      <span className={ponte.estado === "erro" ? "text-[var(--danger)]" : undefined}>{texto}</span>{" "}
+      <button onClick={() => onMudar(false)} className="underline hover:text-[var(--foreground)]">
+        Desligar
+      </button>
+    </p>
+  );
+}
+
 export function ProjectView({ topicId }: { topicId: string }) {
   const {
     topics,
@@ -54,7 +115,11 @@ export function ProjectView({ topicId }: { topicId: string }) {
     archiveTopic,
     restoreTopic,
     setTaskStatus,
+    board,
+    espelharNoMarket,
+    ponteMarket,
   } = useApp();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [modalTask, setModalTask] = useState<Task | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -268,6 +333,18 @@ export function ProjectView({ topicId }: { topicId: string }) {
                     : "+ Concluir sozinho depois de X min"}
                 </button>
               ))}
+
+            {!wishlist && ehDono(user) && (
+              <EspelhoNoMarket
+                ligado={!!topic.market}
+                outro={projetoEspelhado(board)?.id === topicId ? undefined : projetoEspelhado(board)?.name}
+                ponte={ponteMarket}
+                onMudar={(ligado) => {
+                  espelharNoMarket(topicId, ligado);
+                  showToast(ligado ? "Projeto unido ao ZXP Market." : "União desligada. As tarefas ficaram nos dois.");
+                }}
+              />
+            )}
           </div>
 
           <div className="flex shrink-0 gap-2">
