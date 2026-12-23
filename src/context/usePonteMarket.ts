@@ -15,8 +15,14 @@ export type EstadoDaPonte =
 /** Junta as mudanças seguidas (arrastar, digitar) num envio só. */
 const ESPERA_MS = 800;
 const TENTAR_DE_NOVO_MS = 60_000;
-/** Com o app aberto e parado. Cada consulta é leitura cobrada no banco do Market. */
-const CONSULTA_MS = 5 * 60_000;
+/**
+ * Com o app aberto e parado. Cada consulta lê todas as tarefas abertas, e leitura é
+ * cobrada (e tem cota) no banco que o time inteiro usa: até 10 abertas, de minuto
+ * em minuto; quanto mais tarefas, mais espaçado, até 5 minutos.
+ */
+const consultaMs = (abertas: number) => Math.min(5 * 60_000, Math.max(60_000, abertas * 6_000));
+/** De quanto em quanto tempo confere também as concluídas recentes. */
+const COMPLETO_MS = 15 * 60_000;
 /** Trocar de aba várias vezes seguidas não vira uma consulta por troca. */
 const ENTRE_CONSULTAS_MS = 20_000;
 
@@ -53,6 +59,10 @@ export function usePonteMarket(
   pronta: boolean
 ): EstadoDaPonte {
   const ativa = !!projetoEspelhado(board);
+  const abertas = useMemo(
+    () => board.tasks.filter((t) => typeof t.market === "object" && t.status !== "done" && !t.deletedAt).length,
+    [board]
+  );
   const pendencias = useMemo(() => chaveDePendencias(board), [board]);
   const [estado, setEstado] = useState<EstadoDaPonte>({ estado: "sincronizando" });
   const [tentativa, setTentativa] = useState(0);
@@ -63,12 +73,13 @@ export function usePonteMarket(
   }, [board]);
   const emCurso = useRef(false);
   const ultima = useRef(0);
-  const jaConferiu = useRef(false);
+  const completoEm = useRef(0);
   const enviadas = useRef("");
 
   const sincronizar = useCallback(async () => {
     if (emCurso.current) return;
-    const pedido = montarPedido(quadro.current, { completo: !jaConferiu.current });
+    const completo = Date.now() - completoEm.current > COMPLETO_MS;
+    const pedido = montarPedido(quadro.current, { completo });
     if (!pedido) return;
     emCurso.current = true;
     enviadas.current = chaveDePendencias(quadro.current);
@@ -77,7 +88,7 @@ export function usePonteMarket(
       const resposta = await chamarPonte(pedido.corpo);
       const agora = new Date().toISOString();
       setBoard((b) => aplicarResposta(b, pedido, resposta, agora, todayISO()));
-      jaConferiu.current = true;
+      if (completo) completoEm.current = Date.now();
       setEstado({ estado: "em-dia" });
     } catch (e) {
       setEstado({ estado: "erro", mensagem: e instanceof Error ? e.message : "Não consegui falar com o Market." });
@@ -109,8 +120,8 @@ export function usePonteMarket(
       void sincronizar();
     };
     // `pronta` pisca a cada gravação na nuvem: só a abertura do app consulta por isso.
-    const primeira = jaConferiu.current ? undefined : setTimeout(consultar, ESPERA_MS);
-    const intervalo = setInterval(consultar, CONSULTA_MS);
+    const primeira = completoEm.current ? undefined : setTimeout(consultar, ESPERA_MS);
+    const intervalo = setInterval(consultar, consultaMs(abertas));
     document.addEventListener("visibilitychange", consultar);
     window.addEventListener("focus", consultar);
     window.addEventListener("online", consultar);
@@ -121,7 +132,7 @@ export function usePonteMarket(
       window.removeEventListener("focus", consultar);
       window.removeEventListener("online", consultar);
     };
-  }, [pronta, ativa, sincronizar]);
+  }, [pronta, ativa, abertas, sincronizar]);
 
   return ativa ? estado : { estado: "desligada" };
 }
