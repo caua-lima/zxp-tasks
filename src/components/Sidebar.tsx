@@ -21,27 +21,31 @@ const SYNC_DOT_COLOR: Record<string, string> = {
   error: "var(--danger)",
 };
 
-/** Chave do que está aberto/fechado — por navegador, não sincroniza. */
-const CHAVE_GRUPOS_ABERTOS = "zxp-tasks:sidebar-grupos-abertos";
+/**
+ * Chave dos grupos que a pessoa FECHOU — por navegador, não sincroniza. Guardar
+ * os fechados (e não os abertos) faz grupo novo, ou aparelho novo, nascer aberto:
+ * nascendo fechado, os projetos pareciam ter sumido.
+ */
+const CHAVE_GRUPOS_FECHADOS = "zxp-tasks:sidebar-grupos-fechados";
 /** Seção fixa pra tópico sem grupo (de antes deste recurso, ou grupo apagado). */
 const SEM_GRUPO_ID = "sem-grupo";
 
-function lerGruposAbertos(): Set<string> {
+function lerGruposFechados(): Set<string> {
   if (typeof window === "undefined") return new Set();
   try {
-    const bruto = window.localStorage.getItem(CHAVE_GRUPOS_ABERTOS);
+    const bruto = window.localStorage.getItem(CHAVE_GRUPOS_FECHADOS);
     return bruto ? new Set(JSON.parse(bruto)) : new Set();
   } catch {
     return new Set();
   }
 }
 
-function salvarGruposAbertos(ids: Set<string>) {
+function salvarGruposFechados(ids: Set<string>) {
   try {
-    window.localStorage.setItem(CHAVE_GRUPOS_ABERTOS, JSON.stringify([...ids]));
+    window.localStorage.setItem(CHAVE_GRUPOS_FECHADOS, JSON.stringify([...ids]));
   } catch {
     // Sem localStorage (aba privada, cota cheia): o grupo simplesmente volta
-    // a nascer fechado da próxima vez — não é motivo pra quebrar nada.
+    // a nascer aberto da próxima vez — não é motivo pra quebrar nada.
   }
 }
 
@@ -347,9 +351,10 @@ export function Sidebar({
   const [editingName, setEditingName] = useState("");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [showExtras, setShowExtras] = useState(false);
-  const [gruposAbertos, setGruposAbertos] = useState<Set<string>>(lerGruposAbertos);
+  const [gruposFechados, setGruposFechados] = useState<Set<string>>(lerGruposFechados);
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
   const [editingGroupName, setEditingGroupName] = useState("");
+  const [criandoTopico, setCriandoTopico] = useState(false);
   const [criandoGrupo, setCriandoGrupo] = useState(false);
   const [novoGrupoNome, setNovoGrupoNome] = useState("");
 
@@ -369,20 +374,26 @@ export function Sidebar({
     })),
     {
       id: SEM_GRUPO_ID,
-      titulo: "Outros",
+      // Sem nenhum grupo criado, "Outros" não diz nada: são todos os projetos.
+      titulo: gruposOrdenados.length === 0 ? "Meus projetos" : "Outros",
       editavel: false,
       lista: activeTopics.filter((t) => !t.groupId || !idsDeGrupo.has(t.groupId)),
     },
   ];
 
   function alternarGrupo(id: string) {
-    setGruposAbertos((atual) => {
+    setGruposFechados((atual) => {
       const novo = new Set(atual);
       if (novo.has(id)) novo.delete(id);
       else novo.add(id);
-      salvarGruposAbertos(novo);
+      salvarGruposFechados(novo);
       return novo;
     });
+  }
+
+  /** Criou algo dentro de um grupo fechado: abre, senão o novo nasce escondido. */
+  function abrirGrupo(id: string) {
+    if (gruposFechados.has(id)) alternarGrupo(id);
   }
 
   function handleAddTopic(e: React.FormEvent) {
@@ -392,14 +403,8 @@ export function Sidebar({
     const groupId = newTopicGroupId || gruposOrdenados[0]?.id;
     const topic = addTopic(name, newTopicKind, groupId);
     setNewTopic("");
-    if (groupId) {
-      setGruposAbertos((atual) => {
-        if (atual.has(groupId)) return atual;
-        const novo = new Set(atual).add(groupId);
-        salvarGruposAbertos(novo);
-        return novo;
-      });
-    }
+    setCriandoTopico(false);
+    abrirGrupo(groupId ?? SEM_GRUPO_ID);
     onSelectTopic(topic.id);
   }
 
@@ -421,11 +426,6 @@ export function Sidebar({
     setNovoGrupoNome("");
     setCriandoGrupo(false);
     setNewTopicGroupId(grupo.id);
-    setGruposAbertos((atual) => {
-      const novo = new Set(atual).add(grupo.id);
-      salvarGruposAbertos(novo);
-      return novo;
-    });
   }
 
   function selectTopic(id: string | null) {
@@ -473,243 +473,265 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="space-y-0.5 px-3 pb-3">
-          {(ehDono(user) ? VIEWS_DO_DONO : VIEWS).map((v) => (
-            <button
-              key={v.key}
-              onClick={() => changeView(v.key)}
-              aria-current={view === v.key ? "page" : undefined}
-              className={`min-h-[40px] w-full rounded-md px-2.5 text-left text-sm font-medium transition ${
-                view === v.key
-                  ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                  : "text-[var(--muted)] hover:bg-[var(--surface)]"
-              }`}
-            >
-              {v.label}
-            </button>
-          ))}
-
-          {ROTAS.map((r) => {
-            const ativa = caminho === r.href || caminho.startsWith(`${r.href}/`);
-            return (
-              <Link
-                key={r.href}
-                href={r.href}
-                onClick={onClose}
-                aria-current={ativa ? "page" : undefined}
-                className={`flex min-h-[40px] w-full items-center rounded-md px-2.5 text-sm font-medium transition ${
-                  ativa
-                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "text-[var(--muted)] hover:bg-[var(--surface)]"
-                }`}
-              >
-                {r.label}
-              </Link>
-            );
-          })}
-
-          <button
-            onClick={() => setShowExtras((v) => !v)}
-            aria-expanded={showExtras}
-            className="min-h-[40px] w-full rounded-md px-2.5 text-left text-xs text-[var(--muted)] hover:bg-[var(--surface)]"
-          >
-            {showExtras ? "− Mais" : "+ Mais"}
-          </button>
-          {showExtras &&
-            EXTRA_VIEWS.map((v) => (
+        {/* Menu e projetos rolam juntos: cada um com a sua rolagem deixava, em tela de
+            notebook, uma fresta de uma linha pros projetos. */}
+        <div className="min-h-0 flex-1 overflow-y-auto [color-scheme:dark]">
+          <nav className="space-y-0.5 px-3 pb-3">
+            {(ehDono(user) ? VIEWS_DO_DONO : VIEWS).map((v) => (
               <button
                 key={v.key}
                 onClick={() => changeView(v.key)}
                 aria-current={view === v.key ? "page" : undefined}
-                className={`min-h-[36px] w-full rounded-md pl-5 pr-2.5 text-left text-xs transition ${
+                className={`min-h-[40px] w-full rounded-md px-2.5 text-left text-sm font-medium transition ${
                   view === v.key
-                    ? "bg-[var(--surface2)] text-[var(--foreground)]"
+                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
                     : "text-[var(--muted)] hover:bg-[var(--surface)]"
                 }`}
               >
                 {v.label}
               </button>
             ))}
-        </nav>
 
-        <div className="flex-1 overflow-y-auto border-t border-[var(--border)] px-3 pt-3">
-          <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-            Projetos
-          </p>
-          <button
-            onClick={() => selectTopic(null)}
-            className={`mb-1 min-h-[40px] w-full rounded-md px-2 text-left text-sm transition ${
-              selectedTopicId === null
-                ? "bg-[var(--surface2)] text-[var(--foreground)]"
-                : "text-[var(--muted)] hover:bg-[var(--surface)]"
-            }`}
-          >
-            Ver todos
-          </button>
-
-          {secoes.map(({ id, titulo, editavel, lista }) =>
-            lista.length === 0 ? null : (
-              <div key={id} className="pb-1">
-                <CabecalhoDeGrupo
-                  titulo={titulo}
-                  quantidade={lista.length}
-                  aberto={gruposAbertos.has(id)}
-                  onToggle={() => alternarGrupo(id)}
-                  editavel={editavel}
-                  editando={editingGroupId === id}
-                  editingName={editingGroupName}
-                  onChangeEditingName={setEditingGroupName}
-                  onCommitEdit={commitGroupEdit}
-                  onCancelEdit={() => setEditingGroupId(null)}
-                  onStartEdit={() => {
-                    setEditingGroupId(id);
-                    setEditingGroupName(titulo);
-                  }}
-                  onDelete={
-                    editavel
-                      ? () => {
-                          deleteGroup(id);
-                          showToast(`Grupo "${titulo}" excluído. Os tópicos continuam existindo.`);
-                        }
-                      : undefined
-                  }
-                />
-                {gruposAbertos.has(id) && (
-                  <div className="mt-1 space-y-0.5">
-                    {lista.map((topic) => (
-                      <LinhaDeTopico
-                        key={topic.id}
-                        topic={topic}
-                        tasks={tasks}
-                        selecionado={selectedTopicId === topic.id}
-                        editando={editingId === topic.id}
-                        editingName={editingName}
-                        onChangeEditingName={setEditingName}
-                        onCommitEdit={commitEdit}
-                        onCancelEdit={() => setEditingId(null)}
-                        onStartEdit={() => {
-                          setEditingId(topic.id);
-                          setEditingName(topic.name);
-                        }}
-                        onSelect={() => selectTopic(topic.id)}
-                        onDelete={() => setConfirmDelete(topic.id)}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            )
-          )}
-
-          {archivedTopics.length > 0 && (
-            <div className="pb-3">
-              <p className="mb-1.5 mt-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
-                Arquivados
-              </p>
-              {archivedTopics.map((topic) => (
-                <button
-                  key={topic.id}
-                  onClick={() => selectTopic(topic.id)}
-                  className="flex min-h-[36px] w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[var(--muted)] opacity-70 hover:bg-[var(--surface)] hover:opacity-100"
+            {ROTAS.map((r) => {
+              const ativa = caminho === r.href || caminho.startsWith(`${r.href}/`);
+              return (
+                <Link
+                  key={r.href}
+                  href={r.href}
+                  onClick={onClose}
+                  aria-current={ativa ? "page" : undefined}
+                  className={`flex min-h-[40px] w-full items-center rounded-md px-2.5 text-sm font-medium transition ${
+                    ativa
+                      ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                      : "text-[var(--muted)] hover:bg-[var(--surface)]"
+                  }`}
                 >
-                  <span
-                    className="h-2 w-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: topic.color }}
-                    aria-hidden="true"
-                  />
-                  <span className="min-w-0 flex-1 truncate">{topic.name}</span>
+                  {r.label}
+                </Link>
+              );
+            })}
+
+            <button
+              onClick={() => setShowExtras((v) => !v)}
+              aria-expanded={showExtras}
+              className="min-h-[40px] w-full rounded-md px-2.5 text-left text-xs text-[var(--muted)] hover:bg-[var(--surface)]"
+            >
+              {showExtras ? "− Mais" : "+ Mais"}
+            </button>
+            {showExtras &&
+              EXTRA_VIEWS.map((v) => (
+                <button
+                  key={v.key}
+                  onClick={() => changeView(v.key)}
+                  aria-current={view === v.key ? "page" : undefined}
+                  className={`min-h-[36px] w-full rounded-md pl-5 pr-2.5 text-left text-xs transition ${
+                    view === v.key
+                      ? "bg-[var(--surface2)] text-[var(--foreground)]"
+                      : "text-[var(--muted)] hover:bg-[var(--surface)]"
+                  }`}
+                >
+                  {v.label}
                 </button>
               ))}
-            </div>
-          )}
+          </nav>
+
+          <div className="border-t border-[var(--border)] px-3 pt-3">
+            <p className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+              Projetos
+            </p>
+            <button
+              onClick={() => selectTopic(null)}
+              className={`mb-1 min-h-[40px] w-full rounded-md px-2 text-left text-sm transition ${
+                selectedTopicId === null
+                  ? "bg-[var(--surface2)] text-[var(--foreground)]"
+                  : "text-[var(--muted)] hover:bg-[var(--surface)]"
+              }`}
+            >
+              Ver todos
+            </button>
+
+            {secoes.map(({ id, titulo, editavel, lista }) =>
+              lista.length === 0 ? null : (
+                <div key={id} className="pb-1">
+                  <CabecalhoDeGrupo
+                    titulo={titulo}
+                    quantidade={lista.length}
+                    aberto={!gruposFechados.has(id)}
+                    onToggle={() => alternarGrupo(id)}
+                    editavel={editavel}
+                    editando={editingGroupId === id}
+                    editingName={editingGroupName}
+                    onChangeEditingName={setEditingGroupName}
+                    onCommitEdit={commitGroupEdit}
+                    onCancelEdit={() => setEditingGroupId(null)}
+                    onStartEdit={() => {
+                      setEditingGroupId(id);
+                      setEditingGroupName(titulo);
+                    }}
+                    onDelete={
+                      editavel
+                        ? () => {
+                            deleteGroup(id);
+                            showToast(`Grupo "${titulo}" excluído. Os tópicos continuam existindo.`);
+                          }
+                        : undefined
+                    }
+                  />
+                  {!gruposFechados.has(id) && (
+                    <div className="mt-1 space-y-0.5">
+                      {lista.map((topic) => (
+                        <LinhaDeTopico
+                          key={topic.id}
+                          topic={topic}
+                          tasks={tasks}
+                          selecionado={selectedTopicId === topic.id}
+                          editando={editingId === topic.id}
+                          editingName={editingName}
+                          onChangeEditingName={setEditingName}
+                          onCommitEdit={commitEdit}
+                          onCancelEdit={() => setEditingId(null)}
+                          onStartEdit={() => {
+                            setEditingId(topic.id);
+                            setEditingName(topic.name);
+                          }}
+                          onSelect={() => selectTopic(topic.id)}
+                          onDelete={() => setConfirmDelete(topic.id)}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )
+            )}
+
+            {archivedTopics.length > 0 && (
+              <div className="pb-3">
+                <p className="mb-1.5 mt-2 px-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--muted)]">
+                  Arquivados
+                </p>
+                {archivedTopics.map((topic) => (
+                  <button
+                    key={topic.id}
+                    onClick={() => selectTopic(topic.id)}
+                    className="flex min-h-[36px] w-full items-center gap-2 rounded-md px-2 text-left text-sm text-[var(--muted)] opacity-70 hover:bg-[var(--surface)] hover:opacity-100"
+                  >
+                    <span
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: topic.color }}
+                      aria-hidden="true"
+                    />
+                    <span className="min-w-0 flex-1 truncate">{topic.name}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
-        <form onSubmit={handleAddTopic} className="border-t border-[var(--border)] p-3">
-          <div className="mb-1.5 flex gap-1">
-            {(["project", "wishlist"] as const).map((k) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setNewTopicKind(k)}
-                aria-pressed={newTopicKind === k}
-                className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
-                  newTopicKind === k
-                    ? "bg-[var(--accent)] text-[var(--accent-ink)]"
-                    : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface2)]"
-                }`}
-              >
-                {k === "wishlist" ? "Desejos" : "Tarefas"}
-              </button>
-            ))}
-          </div>
-
-          {gruposOrdenados.length > 0 && !criandoGrupo && (
-            <select
-              value={newTopicGroupId || gruposOrdenados[0]?.id || ""}
-              onChange={(e) => setNewTopicGroupId(e.target.value)}
-              aria-label="Grupo do novo tópico"
-              className="mb-1.5 min-h-[32px] w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[11px] text-[var(--foreground)] outline-none focus:border-[var(--focus)]"
-            >
-              {gruposOrdenados.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
+        {!criandoTopico ? (
+          <button
+            onClick={() => setCriandoTopico(true)}
+            className="min-h-[44px] border-t border-[var(--border)] px-5 text-left text-sm font-medium text-[var(--foreground)] hover:bg-[var(--surface)]"
+          >
+            + Novo projeto
+          </button>
+        ) : (
+          <form onSubmit={handleAddTopic} className="border-t border-[var(--border)] p-3">
+            <div className="mb-1.5 flex gap-1">
+              {(["project", "wishlist"] as const).map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setNewTopicKind(k)}
+                  aria-pressed={newTopicKind === k}
+                  className={`flex-1 rounded-md px-2 py-1 text-[11px] font-medium transition ${
+                    newTopicKind === k
+                      ? "bg-[var(--accent)] text-[var(--accent-ink)]"
+                      : "bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface2)]"
+                  }`}
+                >
+                  {k === "wishlist" ? "Desejos" : "Tarefas"}
+                </button>
               ))}
-            </select>
-          )}
-
-          {criandoGrupo ? (
-            <div className="mb-1.5 flex gap-1.5">
-              <input
-                autoFocus
-                value={novoGrupoNome}
-                onChange={(e) => setNovoGrupoNome(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    criarGrupo(e);
-                  }
-                  if (e.key === "Escape") setCriandoGrupo(false);
-                }}
-                placeholder="Nome do grupo — ex: Estudos"
-                aria-label="Nome do novo grupo"
-                className="min-h-[32px] min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[11px] text-[var(--foreground)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--focus)]"
-              />
               <button
                 type="button"
-                onClick={criarGrupo}
-                className="min-h-[32px] shrink-0 rounded-md bg-[var(--accent)] px-2.5 text-[11px] font-medium text-[var(--accent-ink)]"
+                onClick={() => setCriandoTopico(false)}
+                aria-label="Cancelar novo projeto"
+                className="shrink-0 rounded-md px-2 text-[var(--muted)] hover:bg-[var(--surface2)]"
               >
-                Criar
+                ×
               </button>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setCriandoGrupo(true)}
-              className="mb-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--foreground)]"
-            >
-              + Novo grupo
-            </button>
-          )}
 
-          <div className="flex gap-1.5">
-            <input
-              value={newTopic}
-              onChange={(e) => setNewTopic(e.target.value)}
-              placeholder={newTopicKind === "wishlist" ? "Nova lista de desejos..." : "Novo projeto..."}
-              aria-label="Nome do novo tópico"
-              className="min-h-[40px] min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--focus)]"
-            />
-            <button
-              type="submit"
-              aria-label="Adicionar tópico"
-              className="min-h-[40px] shrink-0 rounded-md bg-[var(--accent)] px-3 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-dark)]"
-            >
-              +
-            </button>
-          </div>
-        </form>
+            {gruposOrdenados.length > 0 && !criandoGrupo && (
+              <select
+                value={newTopicGroupId || gruposOrdenados[0]?.id || ""}
+                onChange={(e) => setNewTopicGroupId(e.target.value)}
+                aria-label="Grupo do novo tópico"
+                className="mb-1.5 min-h-[32px] w-full rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[11px] text-[var(--foreground)] outline-none focus:border-[var(--focus)]"
+              >
+                {gruposOrdenados.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {criandoGrupo ? (
+              <div className="mb-1.5 flex gap-1.5">
+                <input
+                  autoFocus
+                  value={novoGrupoNome}
+                  onChange={(e) => setNovoGrupoNome(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      criarGrupo(e);
+                    }
+                    if (e.key === "Escape") setCriandoGrupo(false);
+                  }}
+                  placeholder="Nome do grupo — ex: Estudos"
+                  aria-label="Nome do novo grupo"
+                  className="min-h-[32px] min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-[11px] text-[var(--foreground)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--focus)]"
+                />
+                <button
+                  type="button"
+                  onClick={criarGrupo}
+                  className="min-h-[32px] shrink-0 rounded-md bg-[var(--accent)] px-2.5 text-[11px] font-medium text-[var(--accent-ink)]"
+                >
+                  Criar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setCriandoGrupo(true)}
+                className="mb-1.5 text-[11px] text-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                + Novo grupo
+              </button>
+            )}
+
+            <div className="flex gap-1.5">
+              <input
+                autoFocus
+                value={newTopic}
+                onChange={(e) => setNewTopic(e.target.value)}
+                placeholder={newTopicKind === "wishlist" ? "Nova lista de desejos..." : "Novo projeto..."}
+                aria-label="Nome do novo tópico"
+                className="min-h-[40px] min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--surface)] px-2 text-sm text-[var(--foreground)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--focus)]"
+              />
+              <button
+                type="submit"
+                aria-label="Adicionar tópico"
+                className="min-h-[40px] shrink-0 rounded-md bg-[var(--accent)] px-3 text-sm font-medium text-[var(--accent-ink)] hover:bg-[var(--accent-dark)]"
+              >
+                +
+              </button>
+            </div>
+          </form>
+        )}
 
         {syncAvailable && (
           <button
