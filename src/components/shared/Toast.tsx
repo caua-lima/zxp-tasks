@@ -41,16 +41,16 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface2)] px-4 py-2.5 text-sm text-[var(--foreground)] shadow-lg"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] left-1/2 z-[90] flex w-max max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-3 rounded-2xl border border-[var(--borda-forte)] bg-[var(--surface2)] py-1.5 pl-4 pr-2 text-sm text-[var(--foreground)] shadow-2xl md:bottom-6"
         >
-          <span>{toast.message}</span>
+          <span className="py-2 pr-2">{toast.message}</span>
           {toast.undo && (
             <button
               onClick={() => {
                 toast.undo?.();
                 setToast(null);
               }}
-              className="font-semibold text-[var(--accent)] hover:underline"
+              className="botao botao-menor shrink-0 bg-[var(--surface3)] text-[var(--gelo)]"
             >
               {toast.acaoLabel ?? "Desfazer"}
             </button>

@@ -99,7 +99,7 @@ export function PuxarParaRecarregar({
         style={{ height: recarregando ? MAXIMO / 2 : puxada }}
       >
         <span
-          className="mt-2 rounded-full border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 text-[11px] font-medium"
+          className="mt-2 rounded-full border border-[var(--border)] bg-[var(--surface2)] px-3 py-1 text-xs font-medium"
           style={{
             color: pronto || recarregando ? "var(--accent)" : "var(--muted)",
             opacity: recarregando ? 1 : Math.min(1, puxada / LIMITE),
@@ -109,7 +109,9 @@ export function PuxarParaRecarregar({
         </span>
       </div>
 
-      <div style={{ transform: `translateY(${puxada}px)` }}>{children}</div>
+      {/* Parado, sem `transform`: mesmo em zero ele prenderia os elementos
+          fixos de dentro à página que rola, em vez de à tela. */}
+      <div style={puxada > 0 ? { transform: `translateY(${puxada}px)` } : undefined}>{children}</div>
     </div>
   );
 }
