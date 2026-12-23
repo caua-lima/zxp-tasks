@@ -125,6 +125,20 @@ function conflitoDeMeta(temBase: boolean) {
   });
 }
 
+/**
+ * A ligação com o ZXP Market é mesclada à parte. Um aparelho acabou de ligar a
+ * tarefa e o outro, no mesmo instante, a renomeou: a renomeação vence, mas a
+ * ligação não pode ir junto pro lixo — sem ela a tarefa ficaria sobrando lá.
+ */
+function conflitoDeTarefa(temBase: boolean) {
+  return (l: Task, r: Task, b: Task | undefined): Task => {
+    const vence = escolher(l, r, temBase);
+    if (igual(l.market, b?.market)) return { ...vence, market: r.market };
+    if (igual(r.market, b?.market)) return { ...vence, market: l.market };
+    return vence;
+  };
+}
+
 /** Feriado tirado num aparelho precisa valer no outro — senão o bloco volta. */
 function conflitoDeProgramacao(temBase: boolean) {
   return (l: Programacao, r: Programacao): Programacao => ({
@@ -173,7 +187,7 @@ export function sincronizarQuadros(local: Board, base: Board | null, remoto: Boa
   // descarta a que veio de fora — a que já está aqui é da pessoa e fica.
   const idsTopicos = new Set(topics.map((t) => t.id));
   const idsLocais = new Set(local.tasks.map((t) => t.id));
-  const tasks = mesclarPorChave<Task>(local.tasks, base?.tasks ?? null, remoto.tasks, porId, padrao)
+  const tasks = mesclarPorChave<Task>(local.tasks, base?.tasks ?? null, remoto.tasks, porId, conflitoDeTarefa(temBase))
     .filter((t) => idsLocais.has(t.id) || idsTopicos.has(t.topicId));
 
   // Revisão é uma por SEMANA: os dois aparelhos podem ter criado a da mesma
