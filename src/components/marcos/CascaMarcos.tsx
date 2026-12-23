@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useCallback, useEffect, useState } from "react";
+import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AppProvider } from "@/context/AppContext";
@@ -47,9 +47,17 @@ function Moldura({ conta, children }: { conta: string; children: ReactNode }) {
   const [menuAberto, setMenuAberto] = useState(false);
   const fecharMenu = useCallback(() => setMenuAberto(false), []);
   const [contaAberta, setContaAberta] = useState(false);
-
+  const abas = useRef<HTMLElement>(null);
   // O cookie é de quem entrou antes neste aparelho: nada dele pode aparecer.
   const outraConta = user?.id !== conta;
+
+  // Em celular as seis abas não cabem: a aberta precisa estar à vista.
+  useEffect(() => {
+    const nav = abas.current;
+    const atual = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (nav && atual) nav.scrollLeft = atual.offsetLeft - nav.offsetLeft - (nav.clientWidth - atual.clientWidth) / 2;
+  }, [caminho, outraConta]);
+
   useEffect(() => {
     if (outraConta) router.replace("/conectar");
   }, [outraConta, router]);
@@ -69,7 +77,7 @@ function Moldura({ conta, children }: { conta: string; children: ReactNode }) {
       />
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="shrink-0 border-b border-[var(--border)] pl-[max(8px,env(safe-area-inset-left))] pr-[max(8px,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] sm:px-4">
-          <nav aria-label="Marcos" className="sem-barra flex min-w-0 gap-1 overflow-x-auto py-2">
+          <nav ref={abas} aria-label="Marcos" className="sem-barra flex min-w-0 gap-1 overflow-x-auto py-2">
             {ABAS.map((a) => {
               const ativa = caminho === a.href || caminho.startsWith(`${a.href}/`);
               return (
