@@ -25,7 +25,7 @@ import {
   emptyBoard,
 } from "@/lib/types";
 import { alternarFoco } from "@/lib/hoje";
-import { loadBoard, pushBackup, saveBoard } from "@/lib/storage";
+import { pushBackup } from "@/lib/storage";
 import { nextTopicColor } from "@/lib/colors";
 import { migrateBoard } from "@/lib/task-migrations";
 import { mergeImportedData, MergeReport, pararRelogiosImportados, validateBackup } from "@/lib/task-backup";
@@ -38,14 +38,8 @@ import { ehDono } from "@/lib/acessos";
 import { apagarDeVez, espelharProjeto } from "@/lib/ponte-market";
 import { useAuth } from "./AuthContext";
 import { EstadoDaPonte, usePonteMarket } from "./usePonteMarket";
-import {
-  adotarComoBase,
-  donoDoQuadroLocal,
-  fetchCloudBoard,
-  lerBase,
-  pushBoardToCloud,
-  subscribeToCloudBoard,
-} from "@/lib/cloud-sync";
+import { aba, sincronia, subscribeToCloudBoard } from "@/lib/cloud-sync";
+import { VersaoDaNuvem } from "@/lib/sincronia";
 import { registrarAparelho } from "@/lib/push";
 import { COMECAR_ZERADO, quadroLocalFicaDeFora } from "@/lib/quadro-inicial";
 import { createTask, NewTaskInput } from "@/lib/task-factory";
@@ -210,17 +204,13 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-/** Cópia local do quadro que vai sair da tela por ser de outra conta. */
-function guardarQuadroLocal() {
-  const { status, board } = loadBoard();
-  if (status === "ok" && (board.topics.length > 0 || board.tasks.length > 0)) {
-    pushBackup(board, "Antes de entrar em outra conta");
-  }
-}
+const QUADRO_VAZIO = emptyBoard();
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [board, setBoard] = useState<Board>(emptyBoard);
+  const [quadro, setBoard] = useState<Board>(emptyBoard);
   const [ready, setReady] = useState(false);
+  /** De qual conta é o `quadro`; `null` se ele nunca sincronizou. */
+  const [donoDoQuadro, setDonoDoQuadro] = useState<string | null>(null);
   const [storageError, setStorageError] = useState<AppContextValue["storageError"]>(null);
   // Estado, não uma leitura direta: sem isso, a virada de meia-noite só
   // aparecia na tela se alguma OUTRA coisa forçasse um re-render — o board
@@ -228,39 +218,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // preso no dia de ontem até a pessoa mexer em algo.
   const [today, setToday] = useState(todayISO());
 
-  useEffect(() => {
-    // localStorage não existe no SSR; ler durante o render causaria
-    // divergência de hidratação.
-    const resultado = loadBoard();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setBoard(resultado.board);
-    if (resultado.status === "corrompido") {
-      setStorageError("corrompido");
-    }
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    const resultado = saveBoard(board);
-    // Sucesso limpa um erro anterior (ex.: cota que foi liberada); um board
-    // corrompido detectado na carga não é apagado por uma gravação normal
-    // subsequente — só some quando a pessoa agir (ex.: importar de novo).
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setStorageError((atual) =>
-      resultado.ok ? (atual === "corrompido" ? atual : null) : resultado.motivo
-    );
-  }, [board, ready]);
-
-  // ── Sincronização com a nuvem (opcional) ──────────────────────────────
   const { user } = useAuth();
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>("offline");
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  // Só true depois que a primeira reconciliação de UM login termina — antes
-  // disso o push não pode rodar, senão a nuvem seria sobrescrita pelo board
-  // local antes de a mescla acontecer.
-  const initialSyncDone = useRef(false);
-
   // Identidade estável do login. O objeto `user` do Supabase é recriado a
   // cada evento de auth (refresh de token, foco na janela), e usá-lo como
   // dependência do efeito reiniciava a "primeira sincronização" o tempo
@@ -268,28 +226,88 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const userId = user?.id ?? null;
   const comecarZerado = user?.user_metadata?.[COMECAR_ZERADO] === true;
 
+  // Entrou outra conta neste aparelho: o quadro da anterior não pode aparecer
+  // nem por um instante, nem ficar à vista se a nuvem não responder.
+  // Todo o resto (tela, avisos, Market, envio) enxerga só `board`.
+  const quadroDeOutraConta = ready && !!userId && quadroLocalFicaDeFora(donoDoQuadro, userId, comecarZerado);
+  const board = quadroDeOutraConta ? QUADRO_VAZIO : quadro;
+
+  useEffect(() => {
+    // localStorage não existe no SSR; ler durante o render causaria
+    // divergência de hidratação.
+    const resultado = aba.abrir();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBoard(resultado.board);
+    setDonoDoQuadro(aba.dono());
+    if (resultado.status === "corrompido") {
+      setStorageError("corrompido");
+    }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready || quadroDeOutraConta) return;
+    const resultado = aba.salvar(quadro);
+    // Sucesso limpa um erro anterior (ex.: cota que foi liberada); um board
+    // corrompido detectado na carga não é apagado por uma gravação normal
+    // subsequente — só some quando a pessoa agir (ex.: importar de novo).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStorageError((atual) =>
+      resultado.ok ? (atual === "corrompido" ? atual : null) : resultado.motivo
+    );
+  }, [quadro, ready, quadroDeOutraConta]);
+
+  // ── Sincronização com a nuvem (opcional) ──────────────────────────────
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>("offline");
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  // Só true depois que a primeira reconciliação de UM login termina — antes
+  // disso o push não pode rodar, senão a nuvem seria sobrescrita pelo board
+  // local antes de a mescla acontecer.
+  const initialSyncDone = useRef(false);
+
+  useEffect(() => {
+    if (!ready || !userId || !quadroDeOutraConta) return;
+    if (quadro.topics.length > 0 || quadro.tasks.length > 0) {
+      pushBackup(quadro, "Antes de entrar em outra conta");
+    }
+    const vazio = emptyBoard();
+    // A base também começa vazia, e já no nome desta conta: o que a pessoa criar
+    // antes de a nuvem responder é dela, e o que vier de lá só se soma.
+    aba.guardarBase(userId, vazio);
+    // Gravado já, e não no próximo desenho: quadro e base só existem juntos.
+    aba.salvar(vazio);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setBoard(vazio);
+    setDonoDoQuadro(userId);
+  }, [ready, userId, quadro, quadroDeOutraConta]);
+
+  // Envio que falhou (sem sinal, Supabase fora do ar) tenta de novo sozinho.
+  // Antes só voltava a tentar quando o quadro mudasse de novo — uma edição
+  // feita sem internet podia ficar presa neste aparelho indefinidamente.
+  const [tentativaDeEnvio, setTentativaDeEnvio] = useState(0);
+
   /**
    * Junta o quadro vindo da nuvem com o deste aparelho.
    *
-   * A mescla é de três vias: compara com a `base` — a última versão que este
-   * aparelho sabe estar igual à nuvem. Assim uma renomeação feita no PC chega
+   * A mescla é de três vias: compara com a `base` — a última versão que esta
+   * aba sabe estar igual à nuvem. Assim uma renomeação feita no PC chega
    * no celular em vez de o celular, que ainda tinha o nome velho, "renomear de
    * volta" (era isso que acontecia: o lado local sempre vencia o empate).
    * Se o resultado difere da nuvem, o efeito de envio abaixo sobe a diferença.
+   *
+   * `false` = a leitura ficou velha no caminho e foi ignorada.
    */
-  const receberDaNuvem = useCallback((uid: string, cloud: Board) => {
-    if (quadroLocalFicaDeFora(donoDoQuadroLocal(), uid, comecarZerado)) {
-      guardarQuadroLocal();
-      setBoard(cloud);
-    } else {
-      const base = lerBase(uid);
-      const agoraMs = Date.now();
-      setBoard((atual) => reconciliarExecucoes(sincronizarQuadros(atual, base, cloud), agoraMs));
-    }
-    adotarComoBase(uid, cloud);
+  const receberDaNuvem = useCallback((uid: string, versao: VersaoDaNuvem): boolean => {
+    const base = aba.base(uid);
+    if (!sincronia.adotar(uid, versao)) return false;
+    const agoraMs = Date.now();
+    setBoard((atual) => reconciliarExecucoes(sincronizarQuadros(atual, base, versao.board), agoraMs));
+    setDonoDoQuadro(uid);
+    initialSyncDone.current = true;
     setSyncStatus("synced");
     setLastSyncedAt(new Date().toISOString());
-  }, [comecarZerado]);
+    return true;
+  }, []);
 
   useEffect(() => {
     if (!userId) {
@@ -304,38 +322,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setSyncStatus("syncing");
     const unsubscribe = subscribeToCloudBoard(
       userId,
-      (cloud) => {
-        if (cloud === "empty") {
-          if (!initialSyncDone.current) {
-            initialSyncDone.current = true;
-            if (quadroLocalFicaDeFora(donoDoQuadroLocal(), userId, comecarZerado)) {
-              // O que está neste aparelho não é desta conta: começa vazia.
-              // A base muda de dono ANTES do envio — se ele falhar, o que a
-              // pessoa criar daqui em diante já é reconhecido como dela.
-              guardarQuadroLocal();
-              const vazio = emptyBoard();
-              adotarComoBase(userId, vazio);
-              setBoard(vazio);
-              pushBoardToCloud(userId, vazio).catch(() => {});
-            } else {
-              // Conta nova: semeia a nuvem com o que já existe aqui.
-              setBoard((current) => {
-                pushBoardToCloud(userId, current).catch(() => {});
-                return current;
-              });
-            }
-            setSyncStatus("synced");
-            setLastSyncedAt(new Date().toISOString());
-          }
-          // A linha sumir depois do login não apaga o quadro deste aparelho.
-          return;
-        }
+      (versao) => {
         // Primeira leitura E cada mudança vinda de outro aparelho passam pela
         // mesma mescla. Antes, a mudança remota SUBSTITUÍA o quadro inteiro e
         // levava junto o que foi editado aqui no último segundo, ainda não
         // enviado.
+        if (versao !== "empty") {
+          receberDaNuvem(userId, versao);
+          return;
+        }
+        // Conta nova: o que está na tela semeia a nuvem, pelo mesmo envio de
+        // sempre. A linha sumir depois do login não apaga o quadro daqui.
+        if (initialSyncDone.current) return;
         initialSyncDone.current = true;
-        receberDaNuvem(userId, cloud);
+        setTentativaDeEnvio((n) => n + 1);
       },
       () => setSyncStatus("error")
     );
@@ -344,7 +344,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubscribe();
       initialSyncDone.current = false;
     };
-  }, [userId, comecarZerado, receberDaNuvem]);
+  }, [userId, receberDaNuvem]);
 
   /**
    * Inscreve este aparelho no push assim que houver login e permissão.
@@ -435,49 +435,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!userId) return;
 
+    let saiu = false;
     async function reconciliar() {
       if (document.visibilityState !== "visible") return;
-      const cloud = await fetchCloudBoard(userId!);
-      if (!cloud) return;
-      initialSyncDone.current = true;
-      receberDaNuvem(userId!, cloud);
+      // Uma leitura que cruzou com um envio volta velha; a segunda já vem certa.
+      for (let i = 0; i < 2; i++) {
+        const versao = await sincronia.ler(userId!).catch(() => null);
+        if (saiu || !versao || receberDaNuvem(userId!, versao)) return;
+      }
     }
 
     document.addEventListener("visibilitychange", reconciliar);
     window.addEventListener("focus", reconciliar);
     window.addEventListener("online", reconciliar);
     return () => {
+      saiu = true;
       document.removeEventListener("visibilitychange", reconciliar);
       window.removeEventListener("focus", reconciliar);
       window.removeEventListener("online", reconciliar);
     };
   }, [userId, receberDaNuvem]);
 
-  // Envio que falhou (sem sinal, Supabase fora do ar) tenta de novo sozinho.
-  // Antes só voltava a tentar quando o quadro mudasse de novo — uma edição
-  // feita sem internet podia ficar presa neste aparelho indefinidamente.
-  const [tentativaDeEnvio, setTentativaDeEnvio] = useState(0);
-
   useEffect(() => {
-    if (!ready || !userId || !initialSyncDone.current) return;
+    if (!ready || !userId || quadroDeOutraConta || !initialSyncDone.current) return;
     setSyncStatus("syncing");
+    const momento = sincronia.momento();
+    let vale = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    const tentarDeNovo = () => setTentativaDeEnvio((n) => n + 1);
     const timeout = setTimeout(() => {
-      pushBoardToCloud(userId, board)
-        .then(() => {
+      sincronia
+        .enviar(userId, board, momento)
+        .then((maisNova) => {
+          // O quadro mudou enquanto ia: o envio seguinte cuida do resultado.
+          if (!vale) return;
+          if (maisNova) {
+            // Outro aparelho gravou antes. Junta e reenvia o conjunto.
+            if (!receberDaNuvem(userId, maisNova)) tentarDeNovo();
+            return;
+          }
+          setDonoDoQuadro(aba.dono());
           setSyncStatus("synced");
           setLastSyncedAt(new Date().toISOString());
         })
         .catch(() => {
+          if (!vale) return;
           setSyncStatus("error");
-          retry = setTimeout(() => setTentativaDeEnvio((n) => n + 1), 15_000);
+          retry = setTimeout(tentarDeNovo, 15_000);
         });
     }, 1200);
     return () => {
+      vale = false;
       clearTimeout(timeout);
       clearTimeout(retry);
     };
-  }, [board, ready, userId, tentativaDeEnvio]);
+  }, [board, ready, userId, quadroDeOutraConta, tentativaDeEnvio, receberDaNuvem]);
 
   const addTopic = useCallback(
     (name: string, kind: TopicKind = "project", groupId?: string) => {
