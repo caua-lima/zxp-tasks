@@ -89,7 +89,10 @@ function HomeInner() {
   const { topics, tasks, ready, getLastOpenedTaskId, storageError } = useApp();
   const { concluir } = useExecucao();
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(() => destinoDaUrl().projeto);
-  const [view, setView] = useState<ViewKey>(() => destinoDaUrl().tela);
+  const { user } = useAuth();
+  const [telaPedida, setView] = useState<ViewKey>(() => destinoDaUrl().tela);
+  // O menu já não oferece Acessos a quem não é dono; pelo endereço também não abre.
+  const view = telaPedida === "acessos" && !ehDono(user) ? "schedule" : telaPedida;
 
   // Lido o destino, a URL volta a ser "/": recarregar não pode prender na tela antiga.
   useEffect(() => {
@@ -104,7 +107,6 @@ function HomeInner() {
   const [dataOpen, setDataOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
-  const { user } = useAuth();
   const [quickTask, setQuickTask] = useState<Task | null>(null);
   const [quickOpen, setQuickOpen] = useState(false);
 
