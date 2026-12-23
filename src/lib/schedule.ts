@@ -102,8 +102,10 @@ export function startBlock(
   now: string = new Date().toISOString()
 ): ScheduleBlock {
   if (isRunning(block)) return block;
-  // Startar um bloco já concluído reabre — o tempo acumulado é preservado.
-  return { ...block, startedAt: now, completedAt: undefined };
+  // Startar um bloco encerrado reabre — o tempo acumulado é preservado. TODA
+  // marca de encerramento sai: com `parkedAt` sobrando, o bloco ganhava início
+  // mas não corria, e a tela anunciava um cronômetro que não existia.
+  return { ...reopenBlock(block), startedAt: now };
 }
 
 export function pauseBlock(
@@ -136,7 +138,13 @@ export function completeBlock(
   const frozen = pauseBlock(block, new Date(nowIso).getTime());
   // Concluir depois de ter marcado "não fiz" limpa a marca: o bloco não
   // pode estar nos dois estados ao mesmo tempo.
-  return { ...frozen, completedAt: block.completedAt ?? nowIso, skippedAt: undefined };
+  return {
+    ...frozen,
+    completedAt: block.completedAt ?? nowIso,
+    skippedAt: undefined,
+    parkedAt: undefined,
+    resumedAt: undefined,
+  };
 }
 
 /**
@@ -499,8 +507,7 @@ export function completedBlockData(minutosGastos: number, nowIso: string) {
  */
 export function autoConcluirBlocos(
   board: Board,
-  now: number = Date.now(),
-  gerarId: () => string = () => crypto.randomUUID()
+  now: number = Date.now()
 ): { board: Board; mudou: boolean } {
   const nowIso = new Date(now).toISOString();
   const dia = todayISO();
@@ -519,7 +526,7 @@ export function autoConcluirBlocos(
     };
     // Mesma função de conclusão dos outros caminhos — sem isso, uma tarefa
     // recorrente concluída sozinha por tempo nunca gerava a próxima.
-    if (block.taskId) atual = concluirTarefaNoBoard(atual, block.taskId, nowIso, dia, gerarId);
+    if (block.taskId) atual = concluirTarefaNoBoard(atual, block.taskId, nowIso, dia);
     atual = aplicarMetasDoBloco(atual, block, dia);
   }
 

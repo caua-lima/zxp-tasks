@@ -2892,6 +2892,20 @@ function topicoComTeto(minutos?: number): Topic {
   };
 }
 
+test("a mesma conclusão vista por dois aparelhos cria uma próxima ocorrência só", () => {
+  const board: Board = {
+    ...emptyBoard(),
+    tasks: [tarefa({ id: "k1", topicId: "t1", dueDate: "2026-09-05", recurrence: { frequency: "daily" } })],
+  };
+  const pc = concluirTarefaNoBoard(board, "k1", "2026-09-05T20:00:00.000Z", "2026-09-05");
+  const celular = concluirTarefaNoBoard(board, "k1", "2026-09-05T20:07:00.000Z", "2026-09-05");
+  assert.equal(pc.tasks.length, 2);
+  assert.equal(pc.tasks[1].id, celular.tasks[1].id);
+  // A próxima já chegou do outro aparelho: concluir aqui não acrescenta outra.
+  const junto = { ...board, tasks: [...board.tasks, celular.tasks[1]] };
+  assert.equal(concluirTarefaNoBoard(junto, "k1", "2026-09-05T20:00:00.000Z", "2026-09-05").tasks.length, 2);
+});
+
 test("bloco que passa do teto do projeto é concluído sozinho, com a tarefa e a meta junto", () => {
   // A meta conta no dia REAL da conclusão (mesma regra do "Concluir" manual),
   // não no dia nominal do bloco — por isso a janela cobre "hoje" de verdade.
