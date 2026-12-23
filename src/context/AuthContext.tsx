@@ -91,9 +91,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(false);
     });
 
+    // App aberto há horas (ou instalado no celular) não recarrega sozinho: virou
+    // dono enquanto isso, a aba precisa aparecer ao voltar pra ele.
+    let conferidoEm = Date.now();
+    const client = supabase;
+    async function conferirAoVoltar() {
+      if (document.visibilityState !== "visible" || Date.now() - conferidoEm < 30_000) return;
+      conferidoEm = Date.now();
+      const { data } = await client.auth.getSession();
+      await atualizarSePapelMudou(data.session?.user ?? null);
+    }
+    document.addEventListener("visibilitychange", conferirAoVoltar);
+    window.addEventListener("focus", conferirAoVoltar);
+
     return () => {
       clearTimeout(prazo);
       subscription.subscription.unsubscribe();
+      document.removeEventListener("visibilitychange", conferirAoVoltar);
+      window.removeEventListener("focus", conferirAoVoltar);
     };
   }, []);
 
