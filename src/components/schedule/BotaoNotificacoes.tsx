@@ -9,6 +9,7 @@ import {
   permissaoAtual,
 } from "@/lib/notifications";
 import { registrarAparelho } from "@/lib/push";
+import { Icone } from "../ui/Icone";
 
 /**
  * Liga os avisos do cronômetro, num botão só.
@@ -47,9 +48,9 @@ export function BotaoNotificacoes() {
 
   if (estado === "denied") {
     return (
-      <p className="mt-3 rounded-md border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-[11px] text-[var(--muted)]">
-        Os avisos estão bloqueados. Pra liberar: Ajustes do celular → ZXP Tasks →
-        Notificações.
+      <p className="flex gap-2 px-3 text-xs text-[var(--muted)]">
+        <Icone nome="aviso" tamanho={18} />
+        Os avisos estão bloqueados neste aparelho. Pra liberar, abra os ajustes de notificação do ZXP Tasks.
       </p>
     );
   }
@@ -58,7 +59,8 @@ export function BotaoNotificacoes() {
   // pelo Safari e não pelo ícone — e é exatamente isso que precisa mudar.
   if (estado === "indisponivel") {
     return (
-      <p className="mt-3 rounded-md border border-[var(--border)] bg-[var(--surface2)] px-3 py-2 text-[11px] text-[var(--muted)]">
+      <p className="flex gap-2 px-3 text-xs text-[var(--muted)]">
+        <Icone nome="aviso" tamanho={18} />
         {instalado
           ? "Este navegador não manda avisos."
           : "Pra receber avisos no celular, abra o ZXP Tasks pelo ícone da tela de início (Compartilhar → Adicionar à Tela de Início). Pelo navegador o iPhone não deixa."}
@@ -70,9 +72,10 @@ export function BotaoNotificacoes() {
     <button
       type="button"
       onClick={ativar}
-      className="mt-3 min-h-[40px] w-full rounded-md border border-[var(--accent)] px-3 text-sm font-semibold text-[var(--accent)] hover:bg-[var(--surface2)]"
+      className="botao w-full"
     >
-      Ativar notificações
+      <Icone nome="aviso" tamanho={18} />
+      Ativar avisos do cronômetro
     </button>
   );
 }
