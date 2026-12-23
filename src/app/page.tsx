@@ -72,6 +72,21 @@ function AvisoDeArmazenamento({
   );
 }
 
+/** Sem isto, a conta que ainda está chegando da nuvem parece uma conta vazia. */
+function AvisoDeCarga({ falhou }: { falhou: boolean }) {
+  return (
+    <div
+      role="status"
+      className="flex items-start gap-2 border-b border-[var(--border)] bg-[var(--surface2)] px-4 py-2.5 text-sm text-[var(--foreground)]"
+    >
+      {falhou && <Icone nome="alerta" className="text-[var(--warning)]" />}
+      {falhou
+        ? "Suas tarefas ainda não chegaram da nuvem. Elas não foram apagadas, e o app continua tentando."
+        : "Carregando suas tarefas…"}
+    </div>
+  );
+}
+
 /**
  * As telas de marcos têm endereço próprio e voltam pra cá dizendo o que abrir
  * (`/?tela=metas`, `/?projeto=<id>`). Só roda no navegador: quem renderiza isto
@@ -86,7 +101,7 @@ function destinoDaUrl(): { tela: ViewKey; projeto: string | null } {
 
 function HomeInner() {
   const router = useRouter();
-  const { topics, tasks, ready, getLastOpenedTaskId, storageError } = useApp();
+  const { topics, tasks, ready, getLastOpenedTaskId, storageError, primeiraCarga } = useApp();
   const { concluir } = useExecucao();
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(() => destinoDaUrl().projeto);
   const { user } = useAuth();
@@ -242,6 +257,7 @@ function HomeInner() {
           onOpenPalette={() => setPaletteOpen(true)}
         />
         {storageError && <AvisoDeArmazenamento tipo={storageError} />}
+        {primeiraCarga && <AvisoDeCarga falhou={primeiraCarga === "falhou"} />}
         {/* A chave recomeça a tela: rolagem no topo, e nada digitado num projeto
             vaza pro outro. */}
         <PuxarParaRecarregar
