@@ -3,12 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Area, Aviso, Botao, Brilho, Campo, Icone, Secao } from "@/mark/components/ui";
+import { Area, Aviso, Botao, Campo, Icone, Secao } from "@/mark/components/ui";
 import { Trilha } from "@/mark/components/Trilha";
 import { Celebracao } from "@/mark/components/Celebracao";
 import { formatarDuracao, type DiaDeSono, type ResumoSono } from "@/mark/lib/sono";
 import type { PainelProgresso } from "@/mark/lib/painel-progresso";
 import { HORA_MS } from "@/mark/lib/datas";
+import { Icone as Traco } from "@/components/ui/Icone";
 
 export type RegistroSono = {
   id: string;
@@ -71,8 +72,8 @@ export function Sono({
   return (
     <main>
       <header className="mb-5 flex items-center justify-between gap-3">
-        <Link href="/marcos" className="text-[14px] text-apagado active:text-suave">
-          ← Marcos
+        <Link href="/marcos" className="botao botao-menor">
+          <Traco nome="anterior" tamanho={16} /> Marcos
         </Link>
         <button
           type="button"
@@ -81,9 +82,10 @@ export function Sono({
             setCriando((v) => !v);
           }}
           aria-expanded={criando}
-          className="flex items-center gap-1.5 rounded-full bg-brand px-4 py-2.5 text-[13.5px] font-semibold text-brand-ink shadow-lg shadow-brand/20 transition-transform active:scale-95 active:bg-brand-escuro"
+          className="botao botao-primario"
         >
-          {criando ? "Fechar" : "+ Registrar sono"}
+          <Traco nome={criando ? "fechar" : "adicionar"} tamanho={18} />
+          {criando ? "Fechar" : "Registrar sono"}
         </button>
       </header>
 
@@ -165,7 +167,7 @@ export function Sono({
         </section>
       )}
 
-      <p className="mt-6 text-center text-[11.5px] leading-relaxed text-fantasma">
+      <p className="mt-6 text-center text-[12px] leading-relaxed text-fantasma">
         A duração é a do intervalo que você informou — ela não mede o sono em si.
         <br />
         Horários no fuso {fuso.replace("_", " ")}.
@@ -182,9 +184,8 @@ function Grafico({ resumo }: { resumo: ResumoSono }) {
 
   return (
     <section aria-labelledby="titulo-grafico" className="cartao relative overflow-hidden p-5">
-      <Brilho className="-top-20 -right-12 size-52" />
       <div className="relative">
-        <h2 id="titulo-grafico" className="text-[11px] font-semibold tracking-[0.18em] text-apagado uppercase">
+        <h2 id="titulo-grafico" className="text-[13px] text-apagado">
           Últimos 7 dias
         </h2>
 
@@ -212,7 +213,7 @@ function Grafico({ resumo }: { resumo: ResumoSono }) {
             <Coluna key={d.dia} dia={d} maior={maior} altura={ALTURA} hoje={i === resumo.dias.length - 1} />
           ))}
         </div>
-        <p className="mt-3 text-[11.5px] leading-relaxed text-fantasma">
+        <p className="mt-3 text-[12px] leading-relaxed text-fantasma">
           Cada barra é o que foi registrado no dia. Dia sem registro fica em branco — não conta
           como zero hora.
         </p>
@@ -244,9 +245,9 @@ function Grafico({ resumo }: { resumo: ResumoSono }) {
 function Numero({ rotulo, valor, dica }: { rotulo: string; valor: string; dica: string }) {
   return (
     <div>
-      <p className="text-[10px] font-semibold tracking-[0.1em] text-apagado uppercase">{rotulo}</p>
+      <p className="text-[13px] text-apagado">{rotulo}</p>
       <p className="numeros font-display mt-1.5 text-[17px] leading-tight font-bold text-tinta">{valor}</p>
-      <p className="mt-0.5 text-[10.5px] leading-tight text-fantasma">{dica}</p>
+      <p className="mt-0.5 text-[12px] leading-tight text-fantasma">{dica}</p>
     </div>
   );
 }
@@ -266,7 +267,7 @@ function Coluna({
   const h = tem ? Math.max(6, Math.round(((dia.totalMs as number) / maior) * altura)) : 0;
   return (
     <div className="flex h-full flex-1 flex-col items-center justify-end">
-      <span className="numeros mb-1 h-4 text-[10.5px] text-suave">{tem ? horas(dia.totalMs as number) : ""}</span>
+      <span className="numeros mb-1 h-4 text-[12px] text-suave">{tem ? horas(dia.totalMs as number) : ""}</span>
       <div className="flex w-full items-end justify-center" style={{ height: altura }}>
         {tem ? (
           <div
@@ -277,7 +278,7 @@ function Coluna({
           <div className="w-full max-w-[28px] border-t-2 border-dashed border-borda" />
         )}
       </div>
-      <span className={`mt-1.5 text-[11px] capitalize ${hoje ? "font-semibold text-tinta" : "text-fantasma"}`}>
+      <span className={`mt-1.5 text-[12px] capitalize ${hoje ? "font-semibold text-tinta" : "text-fantasma"}`}>
         {diaDaSemana(dia.dia)}
       </span>
     </div>
@@ -323,7 +324,7 @@ function LinhaRegistro({
             {rotuloMomento(r.dormiuTexto)} → {rotuloMomento(r.acordouTexto)}
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-white/[0.06] px-2.5 py-1 text-[11.5px] text-suave">
+        <span className="shrink-0 rounded-lg bg-white/[0.06] px-2.5 py-1 text-[12px] text-suave">
           {r.qualidade}/5 · {q.rotulo}
         </span>
       </div>
