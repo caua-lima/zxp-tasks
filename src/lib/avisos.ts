@@ -1,4 +1,4 @@
-import { isRunning, plannedMs } from "./schedule";
+import { isRunning, plannedMs, tempoAnteriorMs } from "./schedule";
 import { ScheduleBlock } from "./types";
 
 /**
@@ -27,7 +27,11 @@ export function avisosDeExecucao(schedule: ScheduleBlock[]): AvisoDeExecucao[] {
     execucao: chaveDaExecucao(b.id, b.startedAt!),
     titulo: b.title,
     minutos: b.plannedMinutes,
-    fimMs: b.openEnded ? null : Date.parse(b.startedAt!) + plannedMs(b) - b.accumulatedMs,
+    // O alarme toca na hora que a tela promete, então desconta também o que foi
+    // feito antes da virada do dia.
+    fimMs: b.openEnded
+      ? null
+      : Date.parse(b.startedAt!) + plannedMs(b) - b.accumulatedMs - tempoAnteriorMs(schedule, b),
     intervalo: !!b.isBreak,
   }));
 }

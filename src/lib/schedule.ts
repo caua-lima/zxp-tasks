@@ -64,6 +64,52 @@ export function elapsedMs(block: ScheduleBlock, now: number = Date.now()): numbe
   return block.accumulatedMs + (running > 0 ? running : 0);
 }
 
+/**
+ * O trabalho de `anterior` ainda estava em aberto quando chegou o dia `dia`?
+ *
+ * Pausado estava. Concluído só conta se foi depois da virada: quem conclui às
+ * 00h30 e reabre às 00h40 não começou outra coisa. Feito num dia e reaberto no
+ * outro é uma nova rodada, e "Pra depois" já avisa que o tempo fica lá.
+ */
+export function seguiaAberto(anterior: ScheduleBlock, dia: string): boolean {
+  if (anterior.date >= dia || anterior.skippedAt || anterior.parkedAt) return false;
+  return !anterior.completedAt || localDayOf(anterior.completedAt) >= dia;
+}
+
+/**
+ * Os blocos de dias anteriores que este continua, do mais novo pro mais velho.
+ *
+ * Continuar em outro dia abre um bloco novo, pra cada dia guardar só o próprio
+ * tempo. Mas é o mesmo trabalho, e quem despausa espera ver o relógio de onde
+ * parou, não do zero.
+ */
+export function blocosAnteriores(todos: ScheduleBlock[], block: ScheduleBlock): ScheduleBlock[] {
+  const cadeia: ScheduleBlock[] = [];
+  let atual = block;
+  // A data tem que andar pra trás a cada passo, então um ciclo não prende aqui.
+  while (atual.continuaDe) {
+    const id = atual.continuaDe;
+    const anterior = todos.find((b) => b.id === id);
+    if (!anterior || !seguiaAberto(anterior, atual.date)) break;
+    cadeia.push(anterior);
+    atual = anterior;
+  }
+  return cadeia;
+}
+
+export function tempoAnteriorMs(todos: ScheduleBlock[], block: ScheduleBlock): number {
+  return blocosAnteriores(todos, block).reduce((soma, b) => soma + b.accumulatedMs, 0);
+}
+
+/**
+ * O bloco como a pessoa o vê: com o que já foi feito antes da virada do dia.
+ * Só pra mostrar e pra marcar alarme. Gravar isto contaria o tempo duas vezes.
+ */
+export function comTempoAnterior(todos: ScheduleBlock[], block: ScheduleBlock): ScheduleBlock {
+  const antes = tempoAnteriorMs(todos, block);
+  return antes > 0 ? { ...block, accumulatedMs: block.accumulatedMs + antes } : block;
+}
+
 /** Tempo combinado. Zero quando o bloco é de tempo livre — nada foi combinado. */
 export function plannedMs(block: ScheduleBlock): number {
   return block.openEnded ? 0 : block.plannedMinutes * MINUTE_MS;
@@ -204,19 +250,21 @@ export function parkBlock(
  *
  * O bloco novo começa com o que FALTAVA do planejado; se já tinha estourado,
  * volta com o planejado original em vez de um prazo zero ou negativo.
+ * `anteriorMs` é o que este bloco já trazia de antes dele (`tempoAnteriorMs`).
  */
 export function retomarBloco(
   block: ScheduleBlock,
   hoje: string,
   nowIso: string,
   novoId: string,
-  proximaOrdem: number
+  proximaOrdem: number,
+  anteriorMs = 0
 ): { antigo: ScheduleBlock; novo: ScheduleBlock | null } {
   if (block.date === hoje) {
     return { antigo: { ...block, parkedAt: undefined, resumedAt: undefined }, novo: null };
   }
 
-  const faltavaMin = Math.ceil((block.plannedMinutes * MINUTE_MS - block.accumulatedMs) / MINUTE_MS);
+  const faltavaMin = Math.ceil((block.plannedMinutes * MINUTE_MS - block.accumulatedMs - anteriorMs) / MINUTE_MS);
   const plannedMinutes = block.openEnded
     ? block.plannedMinutes
     : faltavaMin > 0

@@ -226,7 +226,7 @@ export interface ScheduleBlock {
    * junto horas que foram trabalhadas antes.
    */
   resumedAt?: string;
-  /** Bloco em espera de onde este aqui continua, quando for o caso. */
+  /** Bloco de outro dia (pausado ou em espera) de onde este aqui continua. */
   continuaDe?: string;
   /** Programação que gerou este bloco, quando ele veio de uma. */
   programacaoId?: string;

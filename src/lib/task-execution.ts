@@ -8,7 +8,9 @@ import {
   MINUTE_MS,
   pauseBlock,
   retomarBloco,
+  seguiaAberto,
   startBlock,
+  tempoAnteriorMs,
 } from "./schedule";
 import { idDaProximaOcorrencia } from "./recurrence";
 import { concluirTarefaNoBoard } from "./task-completion";
@@ -220,12 +222,23 @@ function continuarHoje(board: Board, bloco: ScheduleBlock, m: Momento): { board:
   const id = idLivre(board.schedule, idDeHoje(bloco, m.hoje));
   const ordem = proximaOrdem(board.schedule, m.hoje);
   if (isParked(bloco)) {
-    const { antigo, novo } = retomarBloco(bloco, m.hoje, iso(m.agoraMs), id, ordem);
+    const { antigo, novo } = retomarBloco(
+      bloco,
+      m.hoje,
+      iso(m.agoraMs),
+      id,
+      ordem,
+      tempoAnteriorMs(board.schedule, bloco)
+    );
     const schedule = board.schedule.map((b) => (b.id === bloco.id ? antigo : b));
     return { board: { ...board, schedule: [...schedule, novo!] }, id };
   }
   const task = board.tasks.find((t) => t.id === bloco.taskId);
-  const minutos = task ? task.estimatedMinutes : bloco.openEnded ? undefined : bloco.plannedMinutes;
+  // Continuação do que ficou pela metade: o combinado é o do bloco, com os +5 e
+  // as edições dele. A estimativa da tarefa vale pra uma rodada nova.
+  const pelaMetade = bloco.accumulatedMs > 0 && seguiaAberto(bloco, m.hoje);
+  const doBloco = bloco.openEnded ? undefined : bloco.plannedMinutes;
+  const minutos = task && !pelaMetade ? task.estimatedMinutes : doBloco;
   return {
     board: comBlocoNovo(board, {
       id,

@@ -3,7 +3,9 @@ process.env.TZ = "America/Sao_Paulo";
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Board, ScheduleBlock, Task, Topic, emptyBoard } from "./types";
-import { autoConcluirBlocos, elapsedMs, isRunning, pauseBlock } from "./schedule";
+import { avisosDeExecucao } from "./avisos";
+import { relogioDoBloco } from "./cronograma";
+import { autoConcluirBlocos, comTempoAnterior, elapsedMs, isRunning, parkBlock, pauseBlock, tempoAnteriorMs } from "./schedule";
 import { migrateBoard } from "./task-migrations";
 import {
   concluirBloco,
@@ -409,6 +411,77 @@ describe("sair do quadro para o relógio e guarda o tempo", () => {
       assert.equal(b.schedule[0].completedAt, undefined);
     });
   }
+});
+
+describe("despausar depois da meia-noite não zera o relógio", () => {
+  const AMANHA = "2026-12-24";
+  /** Começou às 21h40, parou às 22h15: 35 min feitos no dia 23. */
+  const pausada = (over: Partial<ScheduleBlock> = {}) => {
+    const b = quadro({ schedule: [bloco("f", { taskId: "A", plannedMinutes: 60, startedAt: iso("21:40"), ...over })] });
+    return { ...b, schedule: b.schedule.map((x) => pauseBlock(x, em("22:15").agoraMs)) };
+  };
+  const naTela = (b: Board, m: Momento) => relogioDoBloco(comTempoAnterior(b.schedule, ativos(b)[0]), m.agoraMs);
+
+  test("temporizada segue do que faltava; livre segue do que já tinha", () => {
+    const b = iniciarTarefa(pausada(), "A", em("00:04", AMANHA)).board;
+    assert.equal(naTela(b, em("00:04", AMANHA)).texto, "25:00");
+    assert.equal(naTela(b, em("00:09", AMANHA)).texto, "20:00");
+    assert.equal(naTela(b, em("00:34", AMANHA)).texto, "+05:00");
+    const livre = iniciarBloco(pausada({ openEnded: true }), "f", em("00:04", AMANHA)).board;
+    assert.equal(naTela(livre, em("00:09", AMANHA)).texto, "40:00");
+  });
+
+  test("cada dia guarda só o próprio tempo", () => {
+    const antes = pausada();
+    const b = iniciarTarefa(antes, "A", em("00:04", AMANHA)).board;
+    assert.equal(b.schedule[0], antes.schedule[0]);
+    assert.equal(ativos(b)[0].date, AMANHA);
+    assert.equal(elapsedMs(ativos(b)[0], em("00:09", AMANHA).agoraMs), 5 * MIN);
+    assert.equal(tempo(b, "A", em("00:09", AMANHA)), 40);
+  });
+
+  test("vale o combinado do bloco, com o que foi esticado, e não a estimativa da tarefa", () => {
+    const b = { ...pausada({ plannedMinutes: 75 }), tasks: [tarefa("A", { estimatedMinutes: 60 })] };
+    assert.equal(naTela(iniciarTarefa(b, "A", em("00:04", AMANHA)).board, em("00:04", AMANHA)).texto, "40:00");
+  });
+
+  test("o alarme do fim toca na hora que a tela promete", () => {
+    const b = iniciarTarefa(pausada(), "A", em("00:04", AMANHA)).board;
+    assert.equal(avisosDeExecucao(b.schedule)[0].fimMs, em("00:29", AMANHA).agoraMs);
+  });
+
+  test("pausar e continuar por vários dias soma a cadeia inteira", () => {
+    let b = iniciarTarefa(pausada(), "A", em("00:04", AMANHA)).board;
+    b = pararTarefas(b, ["A"], em("00:14", AMANHA).agoraMs);
+    b = iniciarTarefa(b, "A", em("09:00", "2026-12-25")).board;
+    assert.equal(tempoAnteriorMs(b.schedule, ativos(b)[0]), 45 * MIN);
+  });
+
+  test("concluída depois da virada e reaberta na mesma noite continua do mesmo ponto", () => {
+    const correndo = quadro({ schedule: [bloco("f", { taskId: "A", plannedMinutes: 60, startedAt: iso("23:40") })] });
+    const feita = concluirTarefa(correndo, "A", em("00:20", AMANHA));
+    const b = iniciarBloco(feita, "f", em("00:30", AMANHA)).board;
+    assert.equal(naTela(b, em("00:30", AMANHA)).texto, "20:00");
+  });
+
+  test("feita num dia e reaberta no outro é rodada nova", () => {
+    const feita = concluirTarefa(pausada(), "A", em("22:20"));
+    const b = iniciarBloco(feita, "f", em("09:00", AMANHA)).board;
+    assert.equal(tempoAnteriorMs(b.schedule, ativos(b)[0]), 0);
+  });
+
+  test("guardar a continuação e retomar depois desconta tudo que já foi feito", () => {
+    let b = iniciarTarefa(pausada(), "A", em("00:04", AMANHA)).board;
+    b = { ...b, schedule: b.schedule.map((x) => (isRunning(x) ? parkBlock(x, iso("00:14", AMANHA)) : x)) };
+    b = iniciarTarefa(b, "A", em("09:00", "2026-12-25")).board;
+    assert.equal(ativos(b)[0].plannedMinutes, 15);
+  });
+
+  test("bloco adiantado hoje não herda o tempo do compromisso de amanhã", () => {
+    const b = iniciarBloco(quadro({ schedule: [bloco("am", { date: AMANHA })] }), "am", em("10:00")).board;
+    const comTempo = b.schedule.map((x) => (x.id === "am" ? { ...x, accumulatedMs: 9 * MIN } : x));
+    assert.equal(tempoAnteriorMs(comTempo, comTempo[1]), 0);
+  });
 });
 
 describe("bloco de outro dia não ganha o tempo de agora", () => {
