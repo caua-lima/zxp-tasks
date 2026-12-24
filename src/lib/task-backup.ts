@@ -1,5 +1,5 @@
 import { isRunning } from "./schedule";
-import { Board, Grupo, Meta, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
+import { Board, Grupo, Meta, MetaDoAno, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
 import { migrateBoard } from "./task-migrations";
 
 /** Registros do dia unidos pelo maior valor — nunca perde nem inventa progresso. */
@@ -13,6 +13,17 @@ function unirMetas(locais: Meta[], entrantes: Meta[]): { unidas: Meta[]; adicion
       registros[dia] = Math.max(registros[dia] ?? 0, valor);
     }
     return { ...m, registros };
+  });
+  const novas = entrantes.filter((m) => !ids.has(m.id));
+  return { unidas: [...unidas, ...novas], adicionadas: novas.length };
+}
+
+/** O feito fica com o maior valor, pela mesma regra das metas diárias. */
+function unirMetasDoAno(locais: MetaDoAno[], entrantes: MetaDoAno[]) {
+  const ids = new Set(locais.map((m) => m.id));
+  const unidas = locais.map((m) => {
+    const outra = entrantes.find((e) => e.id === m.id);
+    return outra && outra.feito > m.feito ? { ...m, feito: outra.feito } : m;
   });
   const novas = entrantes.filter((m) => !ids.has(m.id));
   return { unidas: [...unidas, ...novas], adicionadas: novas.length };
@@ -84,7 +95,7 @@ export function validateBackup(json: string): BackupValidation {
     topics: board.topics.length,
     tasks: board.tasks.length,
     schedule: board.schedule.length,
-    metas: (board.metas ?? []).length,
+    metas: (board.metas ?? []).length + (board.metasDoAno ?? []).length,
     programacoes: (board.programacoes ?? []).length,
     groups: (board.groups ?? []).length,
     weeklyReviews: board.weeklyReviews.length,
@@ -193,6 +204,7 @@ export function mergeImportedData(
     current.metas ?? [],
     incoming.metas ?? []
   );
+  const doAno = unirMetasDoAno(current.metasDoAno ?? [], incoming.metasDoAno ?? []);
   const { unidas: programacoesUnidas, adicionadas: programacoesAdded } = unirProgramacoes(
     current.programacoes ?? [],
     incoming.programacoes ?? []
@@ -214,6 +226,7 @@ export function mergeImportedData(
       // fora" entrando, igual à sincronização entre aparelhos.
       dailyFocus: { ...(incoming.dailyFocus ?? {}), ...current.dailyFocus },
       metas: metasUnidas,
+      ...(current.metasDoAno || incoming.metasDoAno ? { metasDoAno: doAno.unidas } : {}),
       programacoes: programacoesUnidas,
     },
     report: {
@@ -222,7 +235,7 @@ export function mergeImportedData(
       groupsAdded: newGroups.length,
       scheduleAdded: newBlocks.length,
       weeklyReviewsAdded: newReviews.length,
-      metasAdded,
+      metasAdded: metasAdded + doAno.adicionadas,
       programacoesAdded,
       dailyFocusAdded: diasNovos.length,
       duplicatesSkipped,

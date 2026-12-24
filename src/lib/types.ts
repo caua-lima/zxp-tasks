@@ -315,6 +315,22 @@ export interface Meta {
 }
 
 /**
+ * Uma meta do ano: "Ler 4 livros em 2027". Diferente de `Meta`, não cobra todo
+ * dia: é um número pra alcançar até dezembro, no ritmo que der.
+ */
+export interface MetaDoAno {
+  id: string;
+  /** Como a pessoa escreveu, com o número junto: "Ler 4 livros". */
+  title: string;
+  ano: number;
+  /** Até quanto contar. 1 = só marcar como feita. */
+  alvo: number;
+  feito: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/**
  * Um bloco que se repete sozinho: "SDR, de segunda a sexta, das 8h às 18h".
  *
  * O app não precisa estar aberto no horário. Como o cronômetro guarda o
@@ -388,6 +404,11 @@ export interface Board {
   weeklyReviews: WeeklyReviewNote[];
   settings: BoardSettings;
   metas: Meta[];
+  /**
+   * Ausente é diferente de vazia. Um aparelho com o app antigo aberto regrava o
+   * quadro sem esta lista, e isso não pode ser lido como "apagou todas".
+   */
+  metasDoAno?: MetaDoAno[];
   programacoes: Programacao[];
   groups: Grupo[];
 }

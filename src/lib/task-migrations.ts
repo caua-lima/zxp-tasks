@@ -12,6 +12,7 @@ import {
   Topic,
   TopicKind,
   Meta,
+  MetaDoAno,
   Programacao,
   WeeklyReviewNote,
   emptyBoard,
@@ -389,6 +390,26 @@ function migrateMeta(raw: unknown): Meta | null {
   };
 }
 
+/** Sem nome ou sem ano não há o que mostrar; número inválido vira o mínimo. */
+function migrateMetaDoAno(raw: unknown): MetaDoAno | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const title = asString(r.title);
+  if (!title || typeof r.ano !== "number" || !Number.isInteger(r.ano)) return null;
+  const inteiro = (v: unknown, minimo: number) =>
+    typeof v === "number" && Number.isFinite(v) ? Math.max(minimo, Math.round(v)) : minimo;
+  const createdAt = asString(r.createdAt) ?? SAFE_FALLBACK_DATE;
+  return {
+    id: asString(r.id) ?? crypto.randomUUID(),
+    title,
+    ano: r.ano,
+    alvo: inteiro(r.alvo, 1),
+    feito: inteiro(r.feito, 0),
+    createdAt,
+    updatedAt: asString(r.updatedAt) ?? createdAt,
+  };
+}
+
 /**
  * `dailyFocus[dia]` precisa ser uma lista de ids de tarefa — um valor
  * qualquer (número, string solta) vindo de um backup editado à mão quebrava
@@ -480,6 +501,10 @@ export function migrateBoard(raw: unknown): Board {
   return {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     metas,
+    // Continua ausente quando não veio: ver `Board.metasDoAno`.
+    ...(Array.isArray(r.metasDoAno)
+      ? { metasDoAno: r.metasDoAno.map(migrateMetaDoAno).filter((m): m is MetaDoAno => m !== null) }
+      : {}),
     programacoes,
     groups,
     topics,

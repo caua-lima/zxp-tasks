@@ -1,5 +1,5 @@
 import { normalizarSessoes } from "./tempo";
-import { Board, Meta, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
+import { Board, Meta, MetaDoAno, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
 
 /**
  * Assinatura canônica: JSON com as chaves de cada objeto em ordem e sem
@@ -127,6 +127,17 @@ function conflitoDeMeta(temBase: boolean) {
 }
 
 /**
+ * Meta do ano: somar 1 no celular e corrigir o nome no PC valem os dois. Quando
+ * os dois lados mexeram no feito, fica o maior, que nunca inventa progresso.
+ */
+function conflitoDeMetaDoAno(temBase: boolean) {
+  return (l: MetaDoAno, r: MetaDoAno, b: MetaDoAno | undefined): MetaDoAno => ({
+    ...escolher(l, r, temBase),
+    feito: b && l.feito === b.feito ? r.feito : b && r.feito === b.feito ? l.feito : Math.max(l.feito, r.feito),
+  });
+}
+
+/**
  * A ligação com o ZXP Market é mesclada à parte. Um aparelho acabou de ligar a
  * tarefa e o outro, no mesmo instante, a renomeou: a renomeação vence, mas a
  * ligação não pode ir junto pro lixo — sem ela a tarefa ficaria sobrando lá.
@@ -250,7 +261,8 @@ function conflitoDeProgramacao(temBase: boolean) {
   });
 }
 
-const quantos = (b: Board) => b.topics.length + b.tasks.length + b.schedule.length + (b.metas?.length ?? 0);
+const quantos = (b: Board) =>
+  b.topics.length + b.tasks.length + b.schedule.length + (b.metas?.length ?? 0) + (b.metasDoAno?.length ?? 0);
 
 /**
  * Um dos lados está sem NADA e a base não estava: é armazenamento perdido ou
@@ -292,6 +304,17 @@ export function sincronizarQuadros(local: Board, baseConhecida: Board | null, re
     porId,
     conflitoDeMeta(temBase)
   );
+  // Lado sem a lista é app antigo, que não a conhece: vale a de quem tem.
+  const metasDoAno =
+    local.metasDoAno && remoto.metasDoAno
+      ? mesclarPorChave(
+          local.metasDoAno,
+          base?.metasDoAno ?? null,
+          remoto.metasDoAno,
+          porId,
+          conflitoDeMetaDoAno(temBase)
+        )
+      : (local.metasDoAno ?? remoto.metasDoAno);
   const programacoes = mesclarPorChave(
     local.programacoes ?? [],
     base?.programacoes ?? null,
@@ -337,6 +360,7 @@ export function sincronizarQuadros(local: Board, baseConhecida: Board | null, re
     dailyFocus,
     settings,
     metas,
+    ...(metasDoAno ? { metasDoAno } : {}),
     programacoes,
   };
 }
