@@ -39,15 +39,14 @@ export function getNextAction(
   });
 }
 
-export function getRecentlyCompleted(
-  tasks: Task[],
-  topicId: string,
-  limit = 5
-): Task[] {
+/**
+ * As concluídas do projeto, da mais nova pra mais antiga. É o único lugar em que
+ * elas aparecem, então vêm todas: a sem data vai pro fim em vez de sumir.
+ */
+export function getRecentlyCompleted(tasks: Task[], topicId: string): Task[] {
   return tasks
-    .filter((t) => taskBelongsToTopic(t, topicId) && !t.deletedAt && t.status === "done" && t.completedAt)
-    .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))
-    .slice(0, limit);
+    .filter((t) => taskBelongsToTopic(t, topicId) && isActive(t) && t.status === "done")
+    .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""));
 }
 
 export interface TopicStats {

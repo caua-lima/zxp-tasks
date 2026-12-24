@@ -740,6 +740,23 @@ describe("visão de projeto", () => {
     );
   });
 
+  test("concluídas trazem todas, até a sem data, e deixam fora aberta, arquivada e excluída", () => {
+    const feitas = Array.from({ length: 8 }, (_, i) =>
+      task({ id: `f${i}`, status: "done", completedAt: `2026-08-1${i}T10:00:00Z` })
+    );
+    const lista = getRecentlyCompleted(
+      [
+        task({ id: "sem-data", status: "done" }),
+        ...feitas,
+        task({ id: "aberta", status: "doing" }),
+        task({ id: "arquivada", status: "done", completedAt: "2026-08-15T10:00:00Z", archivedAt: "2026-08-16T10:00:00Z" }),
+        task({ id: "excluida", status: "done", completedAt: "2026-08-15T10:00:00Z", deletedAt: "2026-08-16T10:00:00Z" }),
+      ],
+      "t1"
+    ).map((t) => t.id);
+    assert.deepEqual(lista, ["f7", "f6", "f5", "f4", "f3", "f2", "f1", "f0", "sem-data"]);
+  });
+
   test("estatísticas do tópico somam por status e só estimativa preenchida", () => {
     const stats = topicStats(
       [

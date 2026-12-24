@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { useExecucao } from "@/context/ExecucaoContext";
 import { useAuth } from "@/context/AuthContext";
@@ -8,7 +8,7 @@ import type { EstadoDaPonte } from "@/context/usePonteMarket";
 import { ehDono } from "@/lib/acessos";
 import { podeUnirAoMarket } from "@/lib/ponte-market";
 import { TaskFilters } from "@/lib/task-filters";
-import { Task } from "@/lib/types";
+import { Task, Topic } from "@/lib/types";
 import {
   getNextAction,
   getRecentlyCompleted,
@@ -20,7 +20,7 @@ import { getOverdueTasks, taskBelongsToTopic } from "@/lib/task-utils";
 import { execucoesPorTarefa } from "@/lib/task-execution";
 import { formatMinutes } from "@/lib/weekly-review";
 import { formatDateShort, localDayOf } from "@/lib/date-utils";
-import { isWishlist, priorityLabel, wishlistTotals } from "@/lib/wishlist";
+import { isWishlist, priorityLabel, statusLabel, topicKind, wishlistTotals } from "@/lib/wishlist";
 import { formatBRL } from "@/lib/money";
 import { TaskModal } from "../TaskModal";
 import { TaskRow } from "../today/TaskRow";
@@ -34,6 +34,90 @@ import { Secao, Vazio } from "../ui/Secao";
 
 const SEM_FILTRO: TaskFilters = {};
 const dias = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
+
+/** Quantas concluídas aparecem antes de "Ver todas": a lista só cresce. */
+const CONCLUIDAS_A_VISTA = 5;
+
+/** Onde ficam as concluídas: o quadro só mostra o que está em aberto. */
+function Concluidas({
+  tarefas,
+  topic,
+  mostrarTarefa,
+  onAbrir,
+  onIniciar,
+  onVoltar,
+}: {
+  tarefas: Task[];
+  topic: Topic;
+  mostrarTarefa?: string;
+  onAbrir: (task: Task) => void;
+  onIniciar: (task: Task) => void;
+  onVoltar: (task: Task) => void;
+}) {
+  const [todas, setTodas] = useState(false);
+  const lista = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!mostrarTarefa) return;
+    const item = lista.current?.querySelector<HTMLElement>(`[data-concluida="${CSS.escape(mostrarTarefa)}"]`);
+    item?.scrollIntoView({ block: "nearest" });
+    item?.focus({ preventScroll: true });
+  }, [mostrarTarefa]);
+
+  const wishlist = isWishlist(topic);
+  const visiveis = todas
+    ? tarefas
+    : tarefas.filter((t, i) => i < CONCLUIDAS_A_VISTA || t.id === mostrarTarefa);
+  return (
+    <Secao
+      titulo={wishlist ? "Comprados recentemente" : "Concluídas recentemente"}
+      quantidade={tarefas.length}
+      recolhivel
+      comecaAberta
+    >
+      {tarefas.length === 0 ? (
+        <Vazio>{wishlist ? "Nada comprado por aqui ainda." : "Nada concluído por aqui ainda."}</Vazio>
+      ) : (
+        <ul ref={lista} className="space-y-2">
+          {visiveis.map((task) => (
+            <li key={task.id} className="flex items-center gap-1 rounded-2xl bg-[var(--surface2)] pr-1.5">
+              <button
+                type="button"
+                data-concluida={task.id}
+                onClick={() => onAbrir(task)}
+                className="item min-w-0 flex-1 bg-transparent py-2"
+              >
+                <Icone nome="concluir" tamanho={18} className="text-[var(--success)]" />
+                <span className="min-w-0 flex-1 break-words">{task.title}</span>
+                {task.completedAt && (
+                  <span className="shrink-0 text-xs tabular-nums">{formatDateShort(localDayOf(task.completedAt))}</span>
+                )}
+              </button>
+              <Menu
+                rotulo={`Opções de ${task.title}`}
+                itens={[
+                  ...(wishlist
+                    ? []
+                    : [{ rotulo: "Reabrir e iniciar", icone: "reabrir" as const, aoEscolher: () => onIniciar(task) }]),
+                  {
+                    rotulo: `Voltar para ${statusLabel("todo", topicKind(topic))}`,
+                    icone: "anterior",
+                    aoEscolher: () => onVoltar(task),
+                  },
+                ]}
+                className="botao botao-icone bg-transparent text-[var(--muted)]"
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {visiveis.length < tarefas.length && (
+        <button type="button" onClick={() => setTodas(true)} className="botao mt-2 w-full">
+          Ver todas as {tarefas.length}
+        </button>
+      )}
+    </Secao>
+  );
+}
 
 /** Só o dono vê: a aba de Tarefas do Market que se une aqui é a dele. */
 function EspelhoNoMarket({
@@ -91,7 +175,7 @@ export function ProjectView({
   mostrarTarefa,
 }: {
   topicId: string;
-  /** Cartão a revelar no quadro, vindo de "Ver no Kanban". */
+  /** Tarefa a revelar, no quadro ou entre as concluídas, vinda de "Ver no projeto". */
   mostrarTarefa?: string;
 }) {
   const {
@@ -104,7 +188,7 @@ export function ProjectView({
     espelharNoMarket,
     ponteMarket,
   } = useApp();
-  const { concluir } = useExecucao();
+  const { concluir, iniciar, mudarColuna } = useExecucao();
   const { user } = useAuth();
   const { showToast } = useToast();
   const [modalTask, setModalTask] = useState<Task | null>(null);
@@ -133,7 +217,7 @@ export function ProjectView({
   );
   const execucoes = useMemo(() => execucoesPorTarefa(schedule), [schedule]);
   const nextAction = useMemo(() => getNextAction(tasks, topicId), [tasks, topicId]);
-  const recent = useMemo(() => getRecentlyCompleted(tasks, topicId), [tasks, topicId]);
+  const concluidas = useMemo(() => getRecentlyCompleted(tasks, topicId), [tasks, topicId]);
   const doing = useMemo(
     () =>
       tasks.filter(
@@ -484,25 +568,17 @@ export function ProjectView({
         </div>
       )}
 
-      <Secao titulo={wishlist ? "Comprados recentemente" : "Concluídas recentemente"} quantidade={recent.length} recolhivel>
-        {recent.length === 0 ? (
-          <Vazio>{wishlist ? "Nada comprado por aqui ainda." : "Nada concluído por aqui ainda."}</Vazio>
-        ) : (
-          <ul className="space-y-2">
-            {recent.map((task) => (
-              <li key={task.id}>
-                <button type="button" onClick={() => open(task)} className="item bg-[var(--surface2)] py-2">
-                  <Icone nome="concluir" tamanho={18} className="text-[var(--success)]" />
-                  <span className="min-w-0 flex-1 break-words">{task.title}</span>
-                  {task.completedAt && (
-                    <span className="shrink-0 text-xs tabular-nums">{formatDateShort(localDayOf(task.completedAt))}</span>
-                  )}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Secao>
+      <Concluidas
+        tarefas={concluidas}
+        topic={topic}
+        mostrarTarefa={mostrarTarefa}
+        onAbrir={open}
+        onIniciar={(task) => iniciar({ taskId: task.id })}
+        onVoltar={(task) => {
+          mudarColuna(task.id, "todo");
+          showToast(`“${task.title}” voltou para ${statusLabel("todo", topicKind(topic))}.`);
+        }}
+      />
 
       <Secao titulo="Estatísticas" recolhivel>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
