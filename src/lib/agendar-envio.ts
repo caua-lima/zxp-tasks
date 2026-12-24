@@ -2,9 +2,9 @@
  * Envia depois da espera, ou na hora em que o app sai da tela.
  *
  * A espera junta várias mudanças num envio só. Mas o celular congela o app
- * fechado e, com ele, o relógio: a mudança ficava presa no aparelho até alguém
- * abrir de novo. O despertador de uma programação recém-criada não tocava,
- * porque quem avisa é o servidor e ele nunca soube dela.
+ * fechado e, com ele, o relógio: a mudança podia ficar presa no aparelho até
+ * alguém abrir de novo. Com programação é pior: quem toca o despertador é o
+ * servidor, e ele só avisa do que já chegou na nuvem.
  *
  * Devolve a função que cancela o envio.
  */
