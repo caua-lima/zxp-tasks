@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { ScheduleBlock, Topic } from "@/lib/types";
 import { corrigirTempo } from "@/lib/tempo";
-import { elapsedMs, isRunning, MINUTE_MS } from "@/lib/schedule";
+import { elapsedMs, isRunning, MINUTE_MS, tempoAnteriorMs } from "@/lib/schedule";
 import { Modal } from "../shared/Modal";
 import { SeletorDeDuracao } from "./SeletorDeDuracao";
 
@@ -24,7 +24,7 @@ export function EditarBloco({
   projetos: Topic[];
   onClose: () => void;
 }) {
-  const { updateBlock, updateTask } = useApp();
+  const { schedule, updateBlock, updateTask } = useApp();
   const [inicial] = useState(block);
   const [title, setTitle] = useState(block.title);
   const [minutes, setMinutes] = useState(block.plannedMinutes);
@@ -138,6 +138,7 @@ export function EditarBloco({
             <span className="text-sm text-[var(--muted)]">minutos</span>
           </div>
           <p className="mt-1 text-xs text-[var(--muted)]">
+            {tempoAnteriorMs(schedule, block) > 0 && "Aqui é só o tempo deste dia; o de antes fica no dia em que foi feito. "}
             {rodando
               ? "Pause ou conclua o bloco pra corrigir o tempo. Enquanto roda, o relógio muda sozinho."
               : "Pra quando o cronômetro passou do combinado porque você esqueceu de concluir. Corrigir aqui não mexe no que já foi planejado."}
