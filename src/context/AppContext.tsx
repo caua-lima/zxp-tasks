@@ -36,7 +36,7 @@ import { avisarDespertador } from "@/lib/notifications";
 import { skipOccurrence } from "@/lib/recurrence";
 import { todayISO } from "@/lib/date-utils";
 import { ehDono } from "@/lib/acessos";
-import { apagarDeVez, espelharProjeto } from "@/lib/ponte-market";
+import { apagarDeVez, espelharProjeto, uniaoNoProjetoCerto } from "@/lib/ponte-market";
 import { useAuth } from "./AuthContext";
 import { EstadoDaPonte, usePonteMarket } from "./usePonteMarket";
 import { aba, sincronia, subscribeToCloudBoard } from "@/lib/cloud-sync";
@@ -393,7 +393,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const r2 = autoConcluirBlocos(r1.board, Date.now());
         // Quadro gravado por uma versão antiga pode trazer tarefa feita com o
         // relógio correndo; aqui ele para no instante em que ela foi concluída.
-        const r3 = reconciliarExecucoes(r2.board, Date.now());
+        const r3 = uniaoNoProjetoCerto(reconciliarExecucoes(r2.board, Date.now()));
         // Devolve o MESMO objeto quando nada mudou: sem isto, cada minuto
         // dispararia uma gravação e uma sincronização à toa.
         return r1.mudou || r2.mudou || r3 !== r2.board ? r3 : b;

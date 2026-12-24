@@ -10,6 +10,7 @@ import {
   lerResposta,
   montarPedido,
   RespostaDaPonte,
+  uniaoNoProjetoCerto,
 } from "./ponte-market";
 import { createRecurringTask } from "./recurrence";
 import { isRunning } from "./schedule";
@@ -73,11 +74,31 @@ describe("ponte com o Market: o que vai", () => {
     assert.equal(montarPedido(b), null);
   });
 
-  test("unir outro projeto depois não leva embora as tarefas do anterior", () => {
-    const b = quadro(tarefa({ market: espelho(), deletedAt: T0 }), tarefa({ id: "b", market: espelho() }));
-    b.topics[0].deletedAt = T0;
-    const { corpo } = montarPedido(espelharProjeto(b, "pro", true))!;
-    assert.deepEqual([corpo.excluir, corpo.retirar], [[], []]);
+  test("ligação que foi parar em outro projeto não manda nada e volta pro VaZXPress", () => {
+    const b = quadro(
+      tarefa(),
+      tarefa({ id: "b", topicId: "pro", market: espelho() }),
+      tarefa({ id: "c", topicId: "pro", market: espelho(), deletedAt: T0 }),
+      tarefa({ id: "d", topicId: "pro" }),
+    );
+    b.topics = [{ ...b.topics[0], market: undefined }, { ...b.topics[1], market: { ignorar: [] } }];
+    assert.equal(montarPedido(b), null);
+
+    const certo = uniaoNoProjetoCerto(b);
+    assert.deepEqual(certo.topics.map((t) => !!t.market), [true, false]);
+    const { corpo } = montarPedido(certo)!;
+    assert.deepEqual(corpo.enviar.map((e) => e.id), ["a"]);
+    // A do outro projeto sai de lá se fui eu que criei; nada é excluído pro time.
+    assert.deepEqual([corpo.excluir, corpo.retirar], [[], ["b"]]);
+    assert.equal(uniaoNoProjetoCerto(certo), certo);
+  });
+
+  test("união desligada de propósito, ou sem VaZXPress, fica como está", () => {
+    const desligada = espelharProjeto(quadro(tarefa()), "vaz", false);
+    assert.equal(uniaoNoProjetoCerto(desligada), desligada);
+    const semVaz = { ...quadro(), topics: [{ ...quadro().topics[1], market: { ignorar: [] } }] };
+    assert.equal(uniaoNoProjetoCerto(semVaz), semVaz);
+    assert.equal(montarPedido(semVaz), null);
   });
 
   test("texto maior que o limite do Market não vira diferença eterna", () => {
@@ -242,9 +263,10 @@ describe("ponte com o Market: guardar e ler", () => {
     assert.equal(t?.market, undefined);
   });
 
-  test("só um projeto espelhado por vez", () => {
-    const b = espelharProjeto(quadro(), "pro", true);
-    assert.deepEqual(b.topics.map((t) => !!t.market), [false, true]);
+  test("só o VaZXPress pode ser unido ao Market", () => {
+    const b = quadro();
+    assert.equal(espelharProjeto(b, "pro", true), b);
+    assert.deepEqual(b.topics.map((t) => !!t.market), [true, false]);
   });
 
   test("resposta fora do formato é recusada", () => {

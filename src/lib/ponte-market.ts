@@ -59,20 +59,30 @@ const CAMPOS = ["title", "description", "status", "priority", "dueDate"] as cons
 /** Concluída há mais tempo que isso não é reconferida no Market. */
 const CONFERIR_CONCLUIDA_MS = 30 * 86_400_000;
 
+/**
+ * A união é só do VaZXPress: a lista do Market é a do time dele, e tarefa de outro
+ * projeto lá é engano. Pelo nome, porque o projeto é criado à mão e não tem id fixo.
+ */
+export const podeUnirAoMarket = (nome: string): boolean =>
+  nome.replace(/[\s-]/g, "").toLowerCase().includes("vazxpress");
+
 export function projetoEspelhado(board: Board): Topic | undefined {
-  return board.topics.find((t) => t.market && !t.deletedAt);
+  return board.topics.find((t) => t.market && !t.deletedAt && podeUnirAoMarket(t.name));
 }
 
 /**
- * Liga (ou desliga) o espelho num projeto. Só um por vez: o Market tem UMA lista de
- * tarefas. Trocar de projeto solta as do anterior, sem apagar nada lá: senão a
- * lixeira de um projeto excluído levaria junto as tarefas do time.
+ * Liga (ou desliga) o espelho no projeto. Ao ligar, tarefa ligada de outro projeto
+ * sai de lá no próximo envio (só a que eu mesmo criei). A que está na lixeira só
+ * perde a ligação: lixeira ligada é pedido de exclusão pra todo o time.
  */
 export function espelharProjeto(board: Board, topicId: string, ligado: boolean): Board {
+  if (ligado && !board.topics.some((t) => t.id === topicId && podeUnirAoMarket(t.name))) return board;
   return {
     ...board,
     tasks: ligado
-      ? board.tasks.map((t) => (ligada(t) && !taskBelongsToTopic(t, topicId) ? { ...t, market: undefined } : t))
+      ? board.tasks.map((t) =>
+          ligada(t) && t.deletedAt && !taskBelongsToTopic(t, topicId) ? { ...t, market: undefined } : t
+        )
       : board.tasks,
     topics: board.topics.map((t) =>
       t.id === topicId
@@ -82,6 +92,16 @@ export function espelharProjeto(board: Board, topicId: string, ligado: boolean):
           : t
     ),
   };
+}
+
+/**
+ * O botão já existiu em todos os projetos, e um toque levava a ligação pro projeto
+ * errado. Ela volta pro VaZXPress. Devolve o MESMO quadro quando não há o que mudar.
+ */
+export function uniaoNoProjetoCerto(board: Board): Board {
+  if (!board.topics.some((t) => t.market && !podeUnirAoMarket(t.name))) return board;
+  const certo = board.topics.find((t) => podeUnirAoMarket(t.name) && !t.deletedAt);
+  return certo ? espelharProjeto(board, certo.id, true) : board;
 }
 
 /**
