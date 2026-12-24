@@ -30,6 +30,7 @@ import { nextTopicColor } from "@/lib/colors";
 import { migrateBoard } from "@/lib/task-migrations";
 import { mergeImportedData, MergeReport, pararRelogiosImportados, validateBackup } from "@/lib/task-backup";
 import { sincronizarQuadros } from "@/lib/sync-merge";
+import { agendarEnvio } from "@/lib/agendar-envio";
 import { avisosRestantesDoDia } from "@/lib/despertador";
 import { avisarDespertador } from "@/lib/notifications";
 import { skipOccurrence } from "@/lib/recurrence";
@@ -266,6 +267,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // disso o push não pode rodar, senão a nuvem seria sobrescrita pelo board
   // local antes de a mescla acontecer.
   const initialSyncDone = useRef(false);
+  /** As programações do último envio: mudou, o próximo sai sem esperar. */
+  const agendaEnviada = useRef<Board["programacoes"]>(undefined);
 
   useEffect(() => {
     if (!ready || !userId || !quadroDeOutraConta) return;
@@ -474,7 +477,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let vale = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const tentarDeNovo = () => setTentativaDeEnvio((n) => n + 1);
-    const timeout = setTimeout(() => {
+    // Programação não espera: quem toca o despertador é o servidor, e ele
+    // precisa saber dela antes de a pessoa fechar o app.
+    const espera = agendaEnviada.current === board.programacoes ? 1200 : 0;
+    const cancelarEnvio = agendarEnvio(() => {
+      agendaEnviada.current = board.programacoes;
       sincronia
         .enviar(userId, board, momento)
         .then((maisNova) => {
@@ -494,10 +501,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSyncStatus("error");
           retry = setTimeout(tentarDeNovo, 15_000);
         });
-    }, 1200);
+    }, espera);
     return () => {
       vale = false;
-      clearTimeout(timeout);
+      cancelarEnvio();
       clearTimeout(retry);
     };
   }, [board, ready, userId, quadroDeOutraConta, tentativaDeEnvio, receberDaNuvem]);
