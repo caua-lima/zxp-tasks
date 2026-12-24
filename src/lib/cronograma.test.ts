@@ -1,7 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dividirFila, duracaoPorExtenso, escolherDestaque, naoConcluidos, relogioDoBloco } from "./cronograma";
+import {
+  comVindosDeAntes,
+  dividirFila,
+  duracaoPorExtenso,
+  escolherDestaque,
+  naoConcluidos,
+  origemDoBloco,
+  relogioDoBloco,
+  vindosDeAntes,
+} from "./cronograma";
 import { alternarFoco, MAXIMO_DE_FOCOS, tarefasDoDia } from "./hoje";
+import { textoDoProgresso } from "./percurso";
 import { visibleTasks } from "./task-utils";
 import { ScheduleBlock, Task } from "./types";
 
@@ -129,4 +139,84 @@ test("Hoje: a vaga de um foco apagado volta a ficar livre, e a quarta escolha n�
   assert.deepEqual(alternarFoco(tasks, ["A", "B", "C"], "D"), ["A", "B", "C"]);
   assert.deepEqual(alternarFoco(tasks, ["A", "B", "C"], "B"), ["A", "C"]);
   assert.deepEqual(alternarFoco(tasks, [], "sumiu"), []);
+});
+
+// ---- depois da meia-noite ----
+const VIRADA = "2026-09-03";
+const amanha = (h: string) => new Date(`${VIRADA}T${h}:00`).toISOString();
+const trecho = (start: string, end: string) => ({
+  sessions: [{ start, end }],
+  accumulatedMs: Date.parse(end) - Date.parse(start),
+});
+const ids = (blocos: ScheduleBlock[]) => blocos.map((b) => b.id);
+
+test("virada: o que corre e o que foi pausado à noite continuam na lista de hoje", () => {
+  const schedule = [
+    bloco({ id: "correndo", startedAt: as("22:20") }),
+    bloco({ id: "pausado", taskId: "a", ...trecho(as("21:40"), as("22:15")) }),
+    bloco({ id: "nem-comecou" }),
+    bloco({ id: "feito", ...trecho(as("20:00"), as("20:30")), completedAt: as("20:30") }),
+    bloco({ id: "guardado", ...trecho(as("20:00"), as("20:30")), parkedAt: as("20:30") }),
+    bloco({ id: "hoje", date: VIRADA }),
+  ];
+  assert.deepEqual(ids(vindosDeAntes(schedule, [tarefa({ id: "a", status: "doing" })], VIRADA)), ["correndo", "pausado"]);
+  // Visto no próprio dia, nada muda.
+  assert.deepEqual(vindosDeAntes(schedule, [], DIA), []);
+});
+
+test("virada: correndo aparece de qualquer dia; pausado some depois de um dia parado", () => {
+  const schedule = [
+    bloco({ id: "esquecido", date: "2026-08-30", startedAt: as("10:00") }),
+    bloco({ id: "velho", date: "2026-08-30", ...trecho("2026-08-30T13:00:00.000Z", "2026-08-30T14:00:00.000Z") }),
+    // De três dias atrás, mas só parou ontem: pausar não pode fazer sumir.
+    bloco({ id: "parou-ontem", date: "2026-08-30", ...trecho(as("10:00"), as("11:00")) }),
+  ];
+  assert.deepEqual(ids(vindosDeAntes(schedule, [], VIRADA)), ["esquecido", "parou-ontem"]);
+});
+
+test("virada: concluir depois da meia-noite vai pro histórico de hoje, e “Já fiz” não", () => {
+  const schedule = [
+    bloco({ id: "fechado", ...trecho(as("23:40"), amanha("00:20")), completedAt: amanha("00:20") }),
+    bloco({ id: "ja-fiz", accumulatedMs: 40 * MIN, completedAt: amanha("09:00") }),
+  ];
+  assert.deepEqual(ids(vindosDeAntes(schedule, [], VIRADA)), ["fechado"]);
+});
+
+test("virada: não repete o que já continua hoje nem ressuscita tarefa encerrada", () => {
+  const pausado = (id: string, taskId: string) => bloco({ id, taskId, ...trecho(as("21:40"), as("22:15")) });
+  const schedule = [
+    pausado("continuado", "a"),
+    bloco({ id: "cont", date: VIRADA, taskId: "a", continuaDe: "continuado", startedAt: amanha("00:04") }),
+    pausado("replanejado", "b"),
+    bloco({ id: "plano", date: VIRADA, taskId: "b" }),
+    pausado("feita", "c"),
+    pausado("lixeira", "d"),
+  ];
+  const tasks = [
+    tarefa({ id: "a", status: "doing" }),
+    tarefa({ id: "b", status: "doing" }),
+    tarefa({ id: "c", status: "done", completedAt: as("22:30") }),
+    tarefa({ id: "d", status: "doing", deletedAt: as("22:30") }),
+  ];
+  assert.deepEqual(vindosDeAntes(schedule, tasks, VIRADA), []);
+});
+
+test("virada: na lista, o de hoje vem antes, e o encerrado vai pro fim", () => {
+  const [hoje, feitoHoje] = [bloco({ id: "hoje" }), bloco({ id: "feito-hoje", completedAt: amanha("00:10") })];
+  const [antes, feitoAntes] = [bloco({ id: "antes" }), bloco({ id: "feito-antes", completedAt: amanha("00:20") })];
+  assert.deepEqual(ids(comVindosDeAntes([hoje, feitoHoje], [feitoAntes, antes])), [
+    "hoje", "antes", "feito-hoje", "feito-antes",
+  ]);
+});
+
+test("virada: cada bloco diz de onde veio", () => {
+  const ontem = bloco({ id: "f", ...trecho(as("21:40"), as("22:15")) });
+  const cont = bloco({ id: "c", date: VIRADA, continuaDe: "f", startedAt: amanha("00:04") });
+  const todos = [ontem, cont];
+  assert.equal(origemDoBloco(todos, ontem, VIRADA), "começou ontem");
+  assert.equal(origemDoBloco(todos, ontem, DIA), undefined);
+  assert.equal(origemDoBloco(todos, cont, VIRADA), "inclui 35min de ontem");
+  assert.match(origemDoBloco(todos, ontem, "2026-09-05")!, /^começou em 2 de set/);
+  assert.equal(textoDoProgresso({ feitos: 0, total: 0 }, 2), "2 blocos de antes em aberto");
+  assert.equal(textoDoProgresso({ feitos: 0, total: 0 }), "Nenhum bloco de trabalho");
 });

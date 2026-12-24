@@ -90,8 +90,12 @@ export function fracaoDoDia({ feitos, total }: { feitos: number; total: number }
   return total > 0 ? entre0e1(feitos / total) : null;
 }
 
-export function textoDoProgresso({ feitos, total }: { feitos: number; total: number }): string {
-  if (total <= 0) return "Nenhum bloco de trabalho";
+/** `deAntes`: blocos em aberto que vieram de outro dia e aparecem na mesma lista. */
+export function textoDoProgresso({ feitos, total }: { feitos: number; total: number }, deAntes = 0): string {
+  if (total <= 0) {
+    if (deAntes <= 0) return "Nenhum bloco de trabalho";
+    return deAntes === 1 ? "1 bloco de antes em aberto" : `${deAntes} blocos de antes em aberto`;
+  }
   if (feitos >= total) return total === 1 ? "Bloco concluído" : "Todos os blocos concluídos";
   return `${feitos} de ${total} ${total === 1 ? "bloco concluído" : "blocos concluídos"}`;
 }

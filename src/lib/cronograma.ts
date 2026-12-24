@@ -1,5 +1,16 @@
-import { elapsedMs, formatDuration, isFinished, isOvertime, isRunning, jaFoiRetomado, progressPercent, remainingMs } from "./schedule";
-import { ScheduleBlock } from "./types";
+import { addDaysISO, localDayOf } from "./date-utils";
+import {
+  blocosAnteriores,
+  elapsedMs,
+  formatDuration,
+  isFinished,
+  isOvertime,
+  isRunning,
+  jaFoiRetomado,
+  progressPercent,
+  remainingMs,
+} from "./schedule";
+import { ScheduleBlock, Task } from "./types";
 
 /**
  * Como o dia é mostrado: qual bloco fica em evidência, em que parte da lista
@@ -56,6 +67,56 @@ export function relogioDoBloco(b: ScheduleBlock, agoraMs: number): Relogio {
 }
 
 const aberto = (b: ScheduleBlock) => !isFinished(b);
+
+/**
+ * O que começou antes de hoje e continua sendo assunto de hoje.
+ *
+ * Quem começa às 21h30 e segue trabalhando não vira a página à meia-noite: o
+ * bloco continua na data dele (é lá que o tempo conta), mas fica à mão aqui.
+ * - correndo: sempre, desde que dia for;
+ * - pausado: se alguém mexeu nele ontem ou hoje. Mais velho que isso é sobra;
+ * - encerrado hoje: vai pro histórico, em vez de sumir ao toque em Concluir.
+ *
+ * Quem já continua em outro bloco fica de fora: a continuação é que aparece.
+ * "Em espera" também, porque já tem lista própria (`listarBlocosEmEspera`).
+ */
+export function vindosDeAntes(schedule: ScheduleBlock[], tasks: Task[], hoje: string): ScheduleBlock[] {
+  const ontem = addDaysISO(hoje, -1);
+  return schedule.filter((b) => {
+    if (b.date >= hoje) return false;
+    if (isRunning(b)) return true;
+    const fim = b.sessions?.at(-1)?.end;
+    const encerrado = b.completedAt ?? b.skippedAt;
+    // Sem sessão não houve cronômetro: é "Já fiz" registrado depois.
+    if (encerrado) return !!fim && localDayOf(encerrado) === hoje && !jaFoiRetomado(schedule, b);
+    if (b.parkedAt || b.isBreak || b.accumulatedMs <= 0) return false;
+    if ((fim ? localDayOf(fim) : b.date) < ontem || jaFoiRetomado(schedule, b)) return false;
+    if (!b.taskId) return true;
+    // Bloco da mesma tarefa em hoje é quem manda; tarefa encerrada não volta.
+    const task = tasks.find((t) => t.id === b.taskId);
+    if (task && (task.status === "done" || task.deletedAt || task.archivedAt)) return false;
+    return !schedule.some((x) => x.date === hoje && x.taskId === b.taskId && !x.isBreak && !x.skippedAt);
+  });
+}
+
+/** O dia na tela: o dele, o que veio de antes, e os encerrados no fim. */
+export function comVindosDeAntes(doDia: ScheduleBlock[], deAntes: ScheduleBlock[]): ScheduleBlock[] {
+  const todos = [...doDia, ...deAntes];
+  return [...todos.filter(aberto), ...todos.filter(isFinished)];
+}
+
+/** Por que o relógio, ou a data, não é o que se esperaria de um bloco de hoje. */
+export function origemDoBloco(todos: ScheduleBlock[], b: ScheduleBlock, dia: string): string | undefined {
+  const quando = (data: string) =>
+    data === addDaysISO(dia, -1)
+      ? "ontem"
+      : new Date(`${data}T00:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+  if (b.date < dia) return `começou ${b.date === addDaysISO(dia, -1) ? "" : "em "}${quando(b.date)}`;
+  const antes = blocosAnteriores(todos, b);
+  const ms = antes.reduce((soma, x) => soma + x.accumulatedMs, 0);
+  if (ms < 60_000) return undefined;
+  return `inclui ${duracaoPorExtenso(ms)} de ${antes.length > 1 ? "outros dias" : quando(antes[0].date)}`;
+}
 
 /**
  * O bloco que fica no alto. Quem está correndo vence; entre vários, vale o que a
