@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useApp } from "@/context/AppContext";
 import { useDia } from "@/context/useDia";
 import { duracaoPorExtenso, relogioDoBloco } from "@/lib/cronograma";
 import { textoDoProgresso } from "@/lib/percurso";
-import { isRunning } from "@/lib/schedule";
+import { comTempoAnterior, isRunning } from "@/lib/schedule";
 import { ScheduleBlock } from "@/lib/types";
 import { COR_DO_TOM } from "../schedule/PecasDoBloco";
 import { Secao, Vazio } from "../ui/Secao";
@@ -39,9 +40,10 @@ function Linha({ block, agora }: { block: ScheduleBlock; agora: number }) {
  * Componente à parte pra que só ele redesenhe a cada segundo.
  */
 export function CronogramaDeHoje({ today, onAbrir }: { today: string; onAbrir: () => void }) {
-  const { blocos, correndo, agora, resumo } = useDia(today);
+  const { schedule } = useApp();
+  const { naTela, abertosDeAntes, correndo, agora, resumo } = useDia(today);
   const [inteiro, setInteiro] = useState(false);
-  const visiveis = inteiro ? blocos : correndo;
+  const visiveis = inteiro ? naTela : correndo;
   return (
     <Secao
       titulo="Cronograma de hoje"
@@ -51,11 +53,11 @@ export function CronogramaDeHoje({ today, onAbrir }: { today: string; onAbrir: (
         </button>
       }
     >
-      {blocos.length === 0 ? (
+      {naTela.length === 0 ? (
         <Vazio>Nenhum bloco planejado ainda.</Vazio>
       ) : (
         <>
-          <p className="text-[15px] text-[var(--foreground)]">{textoDoProgresso(resumo)}</p>
+          <p className="text-[15px] text-[var(--foreground)]">{textoDoProgresso(resumo, abertosDeAntes)}</p>
           <p className="text-sm tabular-nums text-[var(--muted)]">
             {duracaoPorExtenso(resumo.relogioMs)} de trabalho
             {resumo.planejadoMs > 0 && ` · ${duracaoPorExtenso(resumo.planejadoMs)} planejadas`}
@@ -63,11 +65,11 @@ export function CronogramaDeHoje({ today, onAbrir }: { today: string; onAbrir: (
           {visiveis.length > 0 && (
             <ul className="mt-2 divide-y divide-[var(--border)]">
               {visiveis.map((b) => (
-                <Linha key={b.id} block={b} agora={agora} />
+                <Linha key={b.id} block={comTempoAnterior(schedule, b)} agora={agora} />
               ))}
             </ul>
           )}
-          {blocos.length > correndo.length && (
+          {naTela.length > correndo.length && (
             <button
               type="button"
               onClick={() => setInteiro((v) => !v)}

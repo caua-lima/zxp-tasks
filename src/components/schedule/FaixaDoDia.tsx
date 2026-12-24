@@ -33,12 +33,15 @@ export function FaixaDoDia({
   today,
   blocos,
   resumo,
+  abertosDeAntes,
   onMudarDia,
 }: {
   date: string;
   today: string;
   blocos: ScheduleBlock[];
   resumo: ResumoDoDia;
+  /** Em andamento na tela, mas de outro dia: o tempo deles conta lá. */
+  abertosDeAntes: number;
   /** `null` = voltar a acompanhar o dia de hoje. */
   onMudarDia: (dia: string | null) => void;
 }) {
@@ -51,6 +54,7 @@ export function FaixaDoDia({
     resumo.planejadoMs > 0 && `${duracaoPorExtenso(resumo.planejadoMs)} planejadas`,
   ].filter((x): x is string => !!x);
   const extras = [
+    resumo.total > 0 && abertosDeAntes > 0 && `+${abertosDeAntes} de antes em aberto (o tempo conta lá)`,
     resumo.semHorarioMs >= 60_000 && `+${duracaoPorExtenso(resumo.semHorarioMs)} sem horário`,
     simultaneoMs >= 60_000 && `${duracaoPorExtenso(simultaneoMs)} simultâneos, já no total`,
     resumo.intervaloMs >= 60_000 && `${duracaoPorExtenso(resumo.intervaloMs)} de intervalo`,
@@ -103,7 +107,7 @@ export function FaixaDoDia({
           )}
         </div>
         <p className="mt-0.5 max-w-[60%] text-[15px] font-semibold text-[var(--foreground)] @min-[620px]:max-w-[46%]">
-          {textoDoProgresso(resumo)}
+          {textoDoProgresso(resumo, abertosDeAntes)}
           {fora && <span className="block text-xs font-normal text-[var(--muted)]">{fora}</span>}
         </p>
         {tempos.length > 0 && (

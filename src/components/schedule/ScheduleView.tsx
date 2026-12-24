@@ -4,10 +4,17 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { useExecucao } from "@/context/ExecucaoContext";
 import { useDia } from "@/context/useDia";
-import { dividirFila, escolherDestaque } from "@/lib/cronograma";
+import { dividirFila, escolherDestaque, origemDoBloco } from "@/lib/cronograma";
 import { addDaysISO } from "@/lib/date-utils";
 import { instanteLocal } from "@/lib/programacao";
-import { BREAK_MINUTES, EXTEND_MINUTES, isFinished, isRunning, listarBlocosEmEspera } from "@/lib/schedule";
+import {
+  BREAK_MINUTES,
+  comTempoAnterior,
+  EXTEND_MINUTES,
+  isFinished,
+  isRunning,
+  listarBlocosEmEspera,
+} from "@/lib/schedule";
 import { ResultadoDoInicio } from "@/lib/task-execution";
 import { ScheduleBlock } from "@/lib/types";
 import { topicKind } from "@/lib/wishlist";
@@ -63,14 +70,15 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
   const secaoDoDestaque = useRef<HTMLElement>(null);
   const topo = useRef<HTMLDivElement>(null);
 
-  const { blocos, agora, resumo } = useDia(date);
-  const destaque = useMemo(() => escolherDestaque(blocos, mostrarId), [blocos, mostrarId]);
-  const fila = useMemo(() => dividirFila(blocos, destaque?.id ?? null, schedule), [blocos, destaque, schedule]);
+  // `blocos` é o dia em si; `naTela` traz junto o que começou antes e segue aberto.
+  const { blocos, naTela, abertosDeAntes, agora, resumo } = useDia(date);
+  const destaque = useMemo(() => escolherDestaque(naTela, mostrarId), [naTela, mostrarId]);
+  const fila = useMemo(() => dividirFila(naTela, destaque?.id ?? null, schedule), [naTela, destaque, schedule]);
   // Guardados de QUALQUER outro dia: sem isto, ficariam presos na data em que
   // foram deixados e ninguém os acharia.
   const deOutrosDias = useMemo(() => listarBlocosEmEspera(schedule, date), [schedule, date]);
-  const foraDoDia = useMemo(() => schedule.filter((b) => isRunning(b) && b.date !== date), [schedule, date]);
-  const correndoAoTodo = blocos.filter((b) => isRunning(b) && !b.isBreak).length;
+  const foraDoDia = useMemo(() => schedule.filter((b) => isRunning(b) && !naTela.includes(b)), [schedule, naTela]);
+  const correndoAoTodo = naTela.filter((b) => isRunning(b) && !b.isBreak).length;
   const editando = editandoId ? schedule.find((b) => b.id === editandoId) : undefined;
 
   const projetosDisponiveis = useMemo(
@@ -85,7 +93,7 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
   // O bloco em foco saiu de cena (concluído aqui, em outro aparelho, removido):
   // a camada fecha e o foco do teclado vai pro que ficou no lugar.
   const [focoId, setFocoId] = useState<string | null>(null);
-  const emFoco = foco.aberto ? blocos.find((b) => b.id === focoId && !isFinished(b)) : undefined;
+  const emFoco = foco.aberto ? naTela.find((b) => b.id === focoId && !isFinished(b)) : undefined;
   const { aberto: focoAberto, fechar: fecharFoco } = foco;
   useEffect(() => {
     if (!focoAberto || emFoco) return;
@@ -130,7 +138,10 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
         skipBlockToday,
         b.programacaoId ? "Marcado como não aconteceu. Nenhum tempo contado." : "Marcado como não feito."
       ),
-      guardar: comDesfazer(parkBlockLater, "Guardado pra depois. O tempo feito fica contado hoje."),
+      guardar: comDesfazer(
+        parkBlockLater,
+        `Guardado pra depois. O tempo feito fica contado ${b.date === today ? "hoje" : "no dia em que começou"}.`
+      ),
       editar: () => setEditandoId(b.id),
       remover: () => setRemovendo(b),
       verNoQuadro: tarefa && (() => onVerNoQuadro(tarefa.topicId, tarefa.id)),
@@ -141,7 +152,9 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
     const p = b.programacaoId ? programacoes.find((x) => x.id === b.programacaoId) : undefined;
     const acoes = acoesDe(b);
     return {
-      block: b,
+      // O relógio na tela segue de onde a pessoa parou; as ações usam o bloco puro.
+      block: comTempoAnterior(schedule, b),
+      detalhe: origemDoBloco(schedule, b, date),
       agora,
       projeto: nomeDoProjeto(b.topicId),
       acoes,
@@ -170,6 +183,7 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
         today={today}
         blocos={blocos}
         resumo={resumo}
+        abertosDeAntes={abertosDeAntes}
         onMudarDia={(dia) => {
           setDate(dia);
           setMostrarId(null);
@@ -217,9 +231,11 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
               </ul>
             </section>
           )}
-          {blocos.length === 0 && (
+          {blocos.length === 0 && (naTela.length === 0 || podeCopiar) && (
             <div className="painel p-5">
-              <h2 className="titulo-secao text-[var(--foreground)]">Nenhum bloco neste dia</h2>
+              <h2 className="titulo-secao text-[var(--foreground)]">
+                {naTela.length === 0 ? "Nenhum bloco neste dia" : "Nada planejado pra hoje ainda"}
+              </h2>
               <p className="mt-1 text-sm text-[var(--muted)]">Escreva o que vai fazer e quanto tempo vai dar.</p>
               {podeCopiar && (
                 <button

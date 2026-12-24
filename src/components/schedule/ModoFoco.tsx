@@ -46,6 +46,7 @@ export function ModoFoco({
   block,
   agora,
   projeto,
+  detalhe,
   acoes,
   outros,
   onSair,
@@ -53,6 +54,8 @@ export function ModoFoco({
   block: ScheduleBlock;
   agora: number;
   projeto?: string;
+  /** De que dia veio, ou quanto do tempo é de outro dia. */
+  detalhe?: string;
   acoes: AcoesDoBloco;
   /** Nomes do que mais está contando, em qualquer dia. */
   outros: string[];
@@ -90,7 +93,10 @@ export function ModoFoco({
           >
             {relogio.texto}
           </span>
-          <span className="mt-3 block text-[15px] text-[var(--muted)]">{relogio.legenda}</span>
+          <span className="mt-3 block text-[15px] text-[var(--muted)]">
+            {relogio.legenda}
+            {detalhe && ` · ${detalhe}`}
+          </span>
         </p>
         <BarraDoBloco block={block} agora={agora} className="mt-6 h-2.5 w-full max-w-md" />
         <div className="mt-8 flex w-full max-w-md flex-wrap justify-center gap-2">

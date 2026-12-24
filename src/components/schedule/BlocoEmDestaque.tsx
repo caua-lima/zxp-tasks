@@ -15,6 +15,7 @@ export function BlocoEmDestaque({
   block,
   agora,
   projeto,
+  detalhe,
   acoes,
   opcoes,
   correndoAoTodo,
@@ -24,6 +25,8 @@ export function BlocoEmDestaque({
   block: ScheduleBlock;
   agora: number;
   projeto?: string;
+  /** De que dia veio, ou quanto do tempo é de outro dia. */
+  detalhe?: string;
   acoes: AcoesDoBloco;
   opcoes: ItemDeMenu[];
   /** Quantos blocos de trabalho correm neste dia, contando este. */
@@ -86,7 +89,10 @@ export function BlocoEmDestaque({
         >
           {relogio.texto}
         </span>
-        <span className="text-sm text-[var(--muted)]">{relogio.legenda}</span>
+        <span className="text-sm text-[var(--muted)]">
+          {relogio.legenda}
+          {detalhe && ` · ${detalhe}`}
+        </span>
       </p>
       <BarraDoBloco block={block} agora={agora} className="mt-3 h-2" />
 

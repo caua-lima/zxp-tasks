@@ -28,7 +28,7 @@ export function LinhaDoBloco({
   acoes: AcoesDoBloco;
   opcoes: ItemDeMenu[];
   todos: ScheduleBlock[];
-  /** Ex.: de que dia é, pros guardados de outra data. */
+  /** De que dia veio, ou quanto do tempo é de outro dia. */
   detalhe?: string;
   /** Leva este bloco pro destaque. Só pra quem está correndo. */
   onMostrar?: () => void;
