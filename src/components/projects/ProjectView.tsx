@@ -6,7 +6,7 @@ import { useExecucao } from "@/context/ExecucaoContext";
 import { useAuth } from "@/context/AuthContext";
 import type { EstadoDaPonte } from "@/context/usePonteMarket";
 import { ehDono } from "@/lib/acessos";
-import { projetoEspelhado } from "@/lib/ponte-market";
+import { podeUnirAoMarket } from "@/lib/ponte-market";
 import { TaskFilters } from "@/lib/task-filters";
 import { Task } from "@/lib/types";
 import {
@@ -37,39 +37,23 @@ const dias = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
 
 /** Só o dono vê: a aba de Tarefas do Market que se une aqui é a dele. */
 function EspelhoNoMarket({
+  projeto,
   ligado,
-  outro,
   ponte,
   onMudar,
 }: {
+  projeto: string;
   ligado: boolean;
-  outro?: string;
   ponte: EstadoDaPonte;
   onMudar: (ligado: boolean) => void;
 }) {
-  // Trocar o projeto unido tira do Market as tarefas do outro: pede confirmação.
-  const [confirmar, setConfirmar] = useState(false);
-
+  if (!podeUnirAoMarket(projeto)) return null;
   if (!ligado) {
     return (
-      <>
-        <button type="button" onClick={() => (outro ? setConfirmar(true) : onMudar(true))} className="botao botao-menor">
-          <Icone nome="link" tamanho={16} />
-          Unir com o ZXP Market
-        </button>
-        {confirmar && (
-          <ConfirmDialog
-            title="Trocar o projeto unido ao Market?"
-            message={`Hoje é "${outro}". As tarefas dele que você criou saem do ZXP Market e entram as deste projeto.`}
-            confirmLabel="Trocar"
-            onConfirm={() => {
-              setConfirmar(false);
-              onMudar(true);
-            }}
-            onCancel={() => setConfirmar(false)}
-          />
-        )}
-      </>
+      <button type="button" onClick={() => onMudar(true)} className="botao botao-menor">
+        <Icone nome="link" tamanho={16} />
+        Unir com o ZXP Market
+      </button>
     );
   }
 
@@ -117,7 +101,6 @@ export function ProjectView({
     updateTopic,
     archiveTopic,
     restoreTopic,
-    board,
     espelharNoMarket,
     ponteMarket,
   } = useApp();
@@ -443,8 +426,8 @@ export function ProjectView({
           )}
           {!wishlist && ehDono(user) && (
             <EspelhoNoMarket
+              projeto={topic.name}
               ligado={!!topic.market}
-              outro={projetoEspelhado(board)?.id === topicId ? undefined : projetoEspelhado(board)?.name}
               ponte={ponteMarket}
               onMudar={(ligado) => {
                 espelharNoMarket(topicId, ligado);
