@@ -16,18 +16,17 @@ interface TaskCardProps {
   showTopic: boolean;
   onClick: () => void;
   onDragStart: (e: React.DragEvent) => void;
-  onMove?: (direction: -1 | 1) => void;
+  /** Leva pra outra coluna: A fazer e Fazendo são as duas que existem. */
+  onMove: () => void;
   /** Estado do cronômetro desta tarefa. Ausente = nunca foi cronometrada. */
   execucao?: ExecucaoNoCartao;
   onStart: () => void;
   onPause: (blocoId: string) => void;
   onFinish: () => void;
-  /** Volta pra A fazer sem ligar o relógio. */
-  onRequeue: () => void;
 }
 
 const botao = "botao botao-menor bg-[var(--surface3)] hover:bg-[var(--borda-forte)]/40";
-const seta = "botao botao-menor w-9 bg-transparent px-0 text-[var(--muted)] pointer-coarse:w-11";
+const seta = "botao botao-menor ml-auto w-9 bg-transparent px-0 text-[var(--muted)] pointer-coarse:w-11";
 const ficha = "inline-flex items-center gap-1 rounded-lg bg-[var(--surface3)] px-2 py-0.5 text-[var(--foreground)]";
 
 export function TaskCard({
@@ -41,7 +40,6 @@ export function TaskCard({
   onStart,
   onPause,
   onFinish,
-  onRequeue,
 }: TaskCardProps) {
   const overdue = isTaskOverdue(task);
   const { done, total } = checklistProgress(task);
@@ -49,6 +47,8 @@ export function TaskCard({
   // Compra não é sessão de trabalho: nada de cronômetro nela.
   const cronometravel = kind !== "wishlist";
   const correndo = execucao?.estado === "correndo";
+  const fazendo = task.status === "doing";
+  const mover = `Mover para ${statusLabel(fazendo ? "todo" : "doing", kind)}`;
   const acao = (fazer: () => void) => (e: React.MouseEvent) => {
     e.stopPropagation();
     fazer();
@@ -61,7 +61,7 @@ export function TaskCard({
       onDragStart={onDragStart}
       onClick={onClick}
       onKeyDown={(e) => {
-        // Sem este check, Enter/Espaço num botão filho (▶ Iniciar, ←, →)
+        // Sem este check, Enter/Espaço num botão filho (Iniciar, Concluir, a seta)
         // também abre o modal do card: `keydown` chega até aqui por
         // propagação mesmo quando o `onClick` do botão faz `stopPropagation`
         // — isso impede o CLIQUE de subir, não a TECLA.
@@ -89,13 +89,7 @@ export function TaskCard({
         </p>
       )}
 
-      <p
-        className={`break-words text-[15px] font-medium leading-snug ${
-          task.status === "done" ? "text-[var(--muted)]" : "text-[var(--foreground)]"
-        }`}
-      >
-        {task.title}
-      </p>
+      <p className="break-words text-[15px] font-medium leading-snug text-[var(--foreground)]">{task.title}</p>
 
       {task.description && <p className="mt-1 line-clamp-2 text-sm text-[var(--muted)]">{task.description}</p>}
 
@@ -155,60 +149,27 @@ export function TaskCard({
       </div>
 
       {cronometravel && execucao && (
-        <TempoDaTarefa execucao={execucao} feita={task.status === "done"} className="mt-2" />
+        <TempoDaTarefa execucao={execucao} feita={false} className="mt-2" />
       )}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-        {cronometravel &&
-          (correndo ? (
-            <>
-              <button type="button" onClick={acao(() => onPause(execucao!.bloco!.id))} className={botao}>
-                <Icone nome="pausar" tamanho={16} />
-                Pausar
-              </button>
-              <button type="button" onClick={acao(onFinish)} className={botao}>
-                <Icone nome="concluir" tamanho={16} />
-                Concluir
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={acao(onStart)} className={botao}>
-              <Icone nome={task.status === "done" ? "reabrir" : "iniciar"} tamanho={16} />
-              {verboDeInicio(task, execucao)}
-            </button>
-          ))}
-        {task.status === "done" && (
-          <button type="button" onClick={acao(onRequeue)} className={botao}>
-            Voltar para {statusLabel("todo", kind)}
+        {cronometravel && (
+          <button
+            type="button"
+            onClick={acao(correndo ? () => onPause(execucao!.bloco!.id) : onStart)}
+            className={botao}
+          >
+            <Icone nome={correndo ? "pausar" : "iniciar"} tamanho={16} />
+            {correndo ? "Pausar" : verboDeInicio(task, execucao)}
           </button>
         )}
-        {onMove && (
-          <span className="ml-auto flex">
-            {task.status === "doing" && (
-              <button
-                type="button"
-                onClick={acao(() => onMove(-1))}
-                aria-label={`Mover para ${statusLabel("todo", kind)}`}
-                title={`Mover para ${statusLabel("todo", kind)}`}
-                className={seta}
-              >
-                <Icone nome="anterior" tamanho={18} />
-              </button>
-            )}
-            {/* Correndo, o "Concluir" ao lado já é este mesmo passo. */}
-            {task.status !== "done" && !correndo && (
-              <button
-                type="button"
-                onClick={acao(() => onMove(1))}
-                aria-label={`Mover para ${statusLabel(task.status === "todo" ? "doing" : "done", kind)}`}
-                title={`Mover para ${statusLabel(task.status === "todo" ? "doing" : "done", kind)}`}
-                className={seta}
-              >
-                <Icone nome="proximo" tamanho={18} />
-              </button>
-            )}
-          </span>
-        )}
+        <button type="button" onClick={acao(onFinish)} className={botao}>
+          <Icone nome="concluir" tamanho={16} />
+          {cronometravel ? "Concluir" : "Marcar como comprado"}
+        </button>
+        <button type="button" onClick={acao(onMove)} aria-label={mover} title={mover} className={seta}>
+          <Icone nome={fazendo ? "anterior" : "proximo"} tamanho={18} />
+        </button>
       </div>
     </div>
   );

@@ -11,18 +11,17 @@ import { TaskCard } from "./TaskCard";
 import { TaskModal } from "./TaskModal";
 import { Icone } from "./ui/Icone";
 
-const COLUMN_ORDER: TaskStatus[] = ["todo", "doing", "done"];
+/** Só o que está em aberto. As concluídas ficam na lista do projeto, embaixo. */
+type Coluna = Exclude<TaskStatus, "done">;
+const COLUMN_ORDER: Coluna[] = ["todo", "doing"];
 
 interface KanbanBoardProps {
   topicId: string | null;
   filters: TaskFilters;
   sortKey: SortKey;
-  /** Cartão a mostrar ao abrir, vindo de "Ver no Kanban" no Cronograma. */
+  /** Cartão a mostrar ao abrir, vindo de "Ver no projeto" no Cronograma. */
   mostrarTarefa?: string;
 }
-
-/** Quantas feitas aparecem antes de "Ver todas": a coluna só cresce. */
-const FEITAS_A_VISTA = 12;
 
 export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: KanbanBoardProps) {
   const { topics, tasks, schedule } = useApp();
@@ -32,7 +31,6 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
   // Cartão que acabou de mudar de coluna: a tela vai até ele, em vez de deixar
   // a pessoa procurando onde foi parar.
   const [revelar, setRevelar] = useState<string | null>(mostrarTarefa ?? null);
-  const [todasAsFeitas, setTodasAsFeitas] = useState(false);
   useEffect(() => {
     if (!revelar) return;
     const cartao = quadroRef.current?.querySelector<HTMLElement>(`[data-tarefa="${CSS.escape(revelar)}"]`);
@@ -41,10 +39,10 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
   }, [revelar]);
   const [modalTask, setModalTask] = useState<Task | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [newTaskStatus, setNewTaskStatus] = useState<TaskStatus>("todo");
-  const [dragOverCol, setDragOverCol] = useState<TaskStatus | null>(null);
-  const [mobileTab, setMobileTab] = useState<TaskStatus>(
-    () => tasks.find((t) => t.id === mostrarTarefa)?.status ?? "todo"
+  const [newTaskStatus, setNewTaskStatus] = useState<Coluna>("todo");
+  const [dragOverCol, setDragOverCol] = useState<Coluna | null>(null);
+  const [mobileTab, setMobileTab] = useState<Coluna>(() =>
+    tasks.find((t) => t.id === mostrarTarefa)?.status === "doing" ? "doing" : "todo"
   );
 
   const topicMap = useMemo(
@@ -57,8 +55,8 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
     [tasks, filters, topicId, sortKey]
   );
 
-  // Com um tópico aberto, as colunas falam a língua dele ("Quero / Pesquisando
-  // / Comprado" numa lista de desejos). Em "todos os tópicos" não dá pra
+  // Com um tópico aberto, as colunas falam a língua dele ("Quero / Pesquisando"
+  // numa lista de desejos). Em "todos os tópicos" não dá pra
   // escolher um dos dois, então fica o rótulo neutro de projeto.
   const boardKind = topicKind(topicId ? topicMap[topicId] : undefined);
   const COLUMNS = COLUMN_ORDER.map((status) => ({
@@ -66,28 +64,22 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
     label: statusLabel(status, boardKind),
   }));
 
-  function mostrar(id: string, status: TaskStatus) {
+  function mostrar(id: string, status: Coluna) {
     setMobileTab(status);
     setRevelar(null);
     requestAnimationFrame(() => setRevelar(id));
   }
 
-  function moveTo(task: Task, status: TaskStatus) {
+  function moveTo(task: Task, status: Coluna) {
     mudarColuna(task.id, status, () => mostrar(task.id, status));
   }
 
-  function handleDrop(e: React.DragEvent, status: TaskStatus) {
+  function handleDrop(e: React.DragEvent, status: Coluna) {
     e.preventDefault();
     setDragOverCol(null);
     const id = e.dataTransfer.getData("text/task-id");
     const task = tasks.find((t) => t.id === id);
     if (task) moveTo(task, status);
-  }
-
-  function moveByOffset(task: Task, direction: -1 | 1) {
-    const i = COLUMN_ORDER.indexOf(task.status);
-    const next = COLUMN_ORDER[i + direction];
-    if (next) moveTo(task, next);
   }
 
   if (topics.length === 0) {
@@ -100,8 +92,8 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
 
   return (
     <div ref={quadroRef} className="@container">
-      {/* Celular: uma situação por vez, em vez de três colunas espremidas. */}
-      <div role="group" aria-label="Situação" className="mb-3 grid grid-cols-3 gap-1.5 @min-[640px]:hidden">
+      {/* Celular: uma situação por vez, em vez de duas colunas espremidas. */}
+      <div role="group" aria-label="Situação" className="mb-3 grid grid-cols-2 gap-1.5 @min-[640px]:hidden">
         {COLUMNS.map((col) => (
           <button
             key={col.status}
@@ -118,15 +110,9 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
         ))}
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-3 @min-[640px]:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-3 @min-[640px]:grid-cols-2">
         {COLUMNS.map((col) => {
           const colTasks = visible.filter((t) => t.status === col.status);
-          const limitar = col.status === "done" && !todasAsFeitas && colTasks.length > FEITAS_A_VISTA;
-          const feitasRecentes = limitar
-            ? [...colTasks].sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "")).slice(0, FEITAS_A_VISTA)
-            : [];
-          // Quem acabou de ser movido ou foi pedido de fora aparece mesmo no recorte.
-          const mostrados = limitar ? colTasks.filter((t) => feitasRecentes.includes(t) || t.id === revelar) : colTasks;
           return (
             <section
               key={col.status}
@@ -167,7 +153,7 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
               </div>
               <div className="space-y-2">
                 {colTasks.length === 0 && <p className="px-2 pb-3 text-sm text-[var(--muted)]">Nada aqui.</p>}
-                {mostrados.map((task) => (
+                {colTasks.map((task) => (
                   <TaskCard
                     key={task.id}
                     task={task}
@@ -178,19 +164,13 @@ export function KanbanBoard({ topicId, filters, sortKey, mostrarTarefa }: Kanban
                       setModalOpen(true);
                     }}
                     onDragStart={(e) => e.dataTransfer.setData("text/task-id", task.id)}
-                    onMove={(dir) => moveByOffset(task, dir)}
+                    onMove={() => moveTo(task, col.status === "todo" ? "doing" : "todo")}
                     execucao={execucoes.get(task.id)}
                     onStart={() => iniciar({ taskId: task.id }, () => mostrar(task.id, "doing"))}
                     onPause={pausar}
                     onFinish={() => concluir({ taskId: task.id }, () => mostrar(task.id, "doing"))}
-                    onRequeue={() => moveTo(task, "todo")}
                   />
                 ))}
-                {limitar && (
-                  <button type="button" onClick={() => setTodasAsFeitas(true)} className="botao w-full">
-                    Ver todas as {colTasks.length}
-                  </button>
-                )}
               </div>
             </section>
           );
