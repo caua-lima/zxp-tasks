@@ -20,6 +20,7 @@ import {
   Topic,
   TopicKind,
   Meta,
+  MetaDoAno,
   Programacao,
   WeeklyReviewNote,
   emptyBoard,
@@ -70,6 +71,7 @@ import {
   novaMeta,
   registrarNaMeta,
 } from "@/lib/metas";
+import { MudancaDaMetaDoAno, mudarMetaDoAno, novaMetaDoAno, NovaMetaDoAnoInput } from "@/lib/metas-do-ano";
 import {
   materializarProgramacoes,
   NovaProgramacaoInput,
@@ -178,6 +180,15 @@ interface AppContextValue {
   /** Soma ou subtrai no registro de um dia da meta. */
   registrarMeta: (metaId: string, dia: string, delta: number) => void;
   arquivarMeta: (metaId: string) => void;
+  /** Metas do ano ("ler 4 livros em 2027"). */
+  metasDoAno: MetaDoAno[];
+  addMetaDoAno: (input: NovaMetaDoAnoInput) => MetaDoAno;
+  updateMetaDoAno: (id: string, mudanca: MudancaDaMetaDoAno) => void;
+  /** Soma (ou tira) do feito, sobre o valor mais recente: dois toques valem dois. */
+  somarMetaDoAno: (id: string, delta: number) => void;
+  removeMetaDoAno: (id: string) => void;
+  /** Desfaz a exclusão, no lugar em que estava. */
+  restoreMetaDoAno: (meta: MetaDoAno, posicao: number) => void;
   /** Blocos que se repetem sozinhos, como o expediente do trabalho. */
   programacoes: Programacao[];
   addProgramacao: (input: NovaProgramacaoInput) => Programacao;
@@ -1061,6 +1072,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  // ── Metas do ano ───────────────────────────────────────────────────────
+  const addMetaDoAno = useCallback((input: NovaMetaDoAnoInput) => {
+    const meta = novaMetaDoAno(input, uuid(), new Date().toISOString());
+    setBoard((b) => ({ ...b, metasDoAno: [...(b.metasDoAno ?? []), meta] }));
+    return meta;
+  }, []);
+
+  const updateMetaDoAno = useCallback((id: string, mudanca: MudancaDaMetaDoAno) => {
+    const nowIso = new Date().toISOString();
+    setBoard((b) => ({
+      ...b,
+      metasDoAno: (b.metasDoAno ?? []).map((m) => (m.id === id ? mudarMetaDoAno(m, mudanca, nowIso) : m)),
+    }));
+  }, []);
+
+  const somarMetaDoAno = useCallback((id: string, delta: number) => {
+    const nowIso = new Date().toISOString();
+    setBoard((b) => ({
+      ...b,
+      metasDoAno: (b.metasDoAno ?? []).map((m) =>
+        m.id === id ? mudarMetaDoAno(m, { feito: m.feito + delta }, nowIso) : m
+      ),
+    }));
+  }, []);
+
+  const removeMetaDoAno = useCallback((id: string) => {
+    setBoard((b) => ({ ...b, metasDoAno: (b.metasDoAno ?? []).filter((m) => m.id !== id) }));
+  }, []);
+
+  const restoreMetaDoAno = useCallback((meta: MetaDoAno, posicao: number) => {
+    setBoard((b) => {
+      const atuais = b.metasDoAno ?? [];
+      if (atuais.some((m) => m.id === meta.id)) return b;
+      return { ...b, metasDoAno: [...atuais.slice(0, posicao), meta, ...atuais.slice(posicao)] };
+    });
+  }, []);
+
   // ── Programações ───────────────────────────────────────────────────────
   const addProgramacao = useCallback((input: NovaProgramacaoInput) => {
     const programacao = novaProgramacao(input, uuid(), new Date().toISOString());
@@ -1163,14 +1211,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           groupsAdded: (incoming.groups ?? []).length,
           scheduleAdded: incoming.schedule.length,
           weeklyReviewsAdded: incoming.weeklyReviews.length,
-          metasAdded: (incoming.metas ?? []).length,
+          metasAdded: (incoming.metas ?? []).length + (incoming.metasDoAno ?? []).length,
           programacoesAdded: (incoming.programacoes ?? []).length,
           dailyFocusAdded: Object.keys(incoming.dailyFocus ?? {}).length,
           duplicatesSkipped: 0,
         };
         setBoard((b) => {
           pushBackup(b, "importação (substituir)");
-          return incoming;
+          // Backup de antes das metas do ano não diz nada sobre elas: ficam as de agora.
+          return incoming.metasDoAno || !b.metasDoAno ? incoming : { ...incoming, metasDoAno: b.metasDoAno };
         });
         return report;
       }
@@ -1245,9 +1294,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       exportData,
       importData,
       metas: board.metas ?? [],
+      metasDoAno: board.metasDoAno ?? [],
       addMeta,
       registrarMeta,
       arquivarMeta,
+      addMetaDoAno,
+      updateMetaDoAno,
+      somarMetaDoAno,
+      removeMetaDoAno,
+      restoreMetaDoAno,
       programacoes: board.programacoes ?? [],
       addProgramacao,
       alternarProgramacao,
@@ -1307,6 +1362,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addMeta,
       registrarMeta,
       arquivarMeta,
+      addMetaDoAno,
+      updateMetaDoAno,
+      somarMetaDoAno,
+      removeMetaDoAno,
+      restoreMetaDoAno,
       addProgramacao,
       alternarProgramacao,
       alternarDespertador,
