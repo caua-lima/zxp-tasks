@@ -4,12 +4,14 @@ import { FormEvent, useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { Meta } from "@/lib/types";
 import { descreverMeta, progressoDaMeta, ultimoDiaDaMeta } from "@/lib/metas";
+import { anoPadrao } from "@/lib/metas-do-ano";
 import { formatDateShort } from "@/lib/date-utils";
 import { useToast } from "../shared/Toast";
 import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { TrilhaDoDia } from "../altitude/TrilhaDoDia";
 import { Icone } from "../ui/Icone";
 import { Menu } from "../ui/Menu";
+import { MetasDoAno } from "./MetasDoAno";
 
 const DURACOES = [7, 21, 30, 66, 90];
 
@@ -21,7 +23,7 @@ const DURACOES = [7, 21, 30, 66, 90];
  * não como um gráfico: o que motiva numa meta dessas é não quebrar a
  * sequência, e isso se vê de relance numa fileira de pontos.
  */
-export function MetasView() {
+function MetasDiarias() {
   const { metas, tasks, today: hoje, addMeta, registrarMeta, arquivarMeta } = useApp();
   const { showToast } = useToast();
   const [titulo, setTitulo] = useState("");
@@ -48,14 +50,11 @@ export function MetasView() {
   }
 
   return (
-    <div className="mx-auto max-w-[1200px] space-y-4 p-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1">
-        <div>
-          <h1 className="titulo-tela text-[var(--foreground)]">Metas</h1>
-          <p className="mt-1 max-w-xl text-[15px] text-[var(--muted)]">
-            Um pouco todo dia, por um tempo definido. Concluir uma tarefa ligada à meta marca o dia sozinho.
-          </p>
-        </div>
+    <>
+      <header className="flex flex-wrap items-center justify-between gap-3 px-1">
+        <p className="max-w-xl text-[15px] text-[var(--muted)]">
+          Um pouco todo dia, por um tempo definido. Concluir uma tarefa ligada à meta marca o dia sozinho.
+        </p>
         {!criando && (
           <button type="button" onClick={() => setAbrirForm(true)} className="botao botao-primario">
             <Icone nome="adicionar" tamanho={18} />
@@ -150,6 +149,48 @@ export function MetasView() {
           }}
         />
       )}
+    </>
+  );
+}
+
+type Aba = "ano" | "dia";
+/** Última aba aberta, por navegador: quem marca o dia todo dia volta direto pra ela. */
+const CHAVE_DA_ABA = "zxp-tasks:metas-aba";
+
+function lerAba(): Aba {
+  try {
+    return window.localStorage.getItem(CHAVE_DA_ABA) === "dia" ? "dia" : "ano";
+  } catch {
+    return "ano";
+  }
+}
+
+export function MetasView() {
+  const { metasDoAno, today } = useApp();
+  const [aba, setAba] = useState<Aba>(lerAba);
+  function abrir(nova: Aba) {
+    setAba(nova);
+    try {
+      window.localStorage.setItem(CHAVE_DA_ABA, nova);
+    } catch {
+      // Sem localStorage, só não lembra da próxima vez.
+    }
+  }
+  const abas: [Aba, string][] = [
+    ["ano", `Metas ${anoPadrao(metasDoAno, today)}`],
+    ["dia", "Todo dia"],
+  ];
+  return (
+    <div className="mx-auto max-w-[1200px] space-y-4 p-4">
+      <h1 className="titulo-tela px-1 pt-1 text-[var(--foreground)]">Metas</h1>
+      <div role="group" aria-label="Tipo de meta" className="flex gap-2">
+        {abas.map(([id, rotulo]) => (
+          <button key={id} type="button" onClick={() => abrir(id)} aria-pressed={aba === id} className="botao">
+            {rotulo}
+          </button>
+        ))}
+      </div>
+      {aba === "ano" ? <MetasDoAno /> : <MetasDiarias />}
     </div>
   );
 }
