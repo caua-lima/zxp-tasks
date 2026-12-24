@@ -1,4 +1,5 @@
 import { Programacao } from "./types";
+import { localDayOf } from "./date-utils";
 import { instanteLocal, minutosDoHorario, valeNoDia } from "./programacao";
 
 /** Com quanta antecedência sai o "daqui a pouco você precisa fazer X". */
@@ -35,10 +36,6 @@ function montar(p: Programacao, dia: string, tipo: "antes" | "hora"): AvisoDoDes
       };
 }
 
-function comDespertador(p: Programacao, dia: string): boolean {
-  return !!p.alarme && valeNoDia(p, dia);
-}
-
 /** Dia local "AAAA-MM-DD" e minuto do dia de um instante, num fuso. */
 export function relogioNoFuso(instante: Date, fuso: string): { dia: string; minutos: number } {
   const partes = new Intl.DateTimeFormat("en-CA", {
@@ -58,6 +55,17 @@ export function relogioNoFuso(instante: Date, fuso: string): { dia: string; minu
 }
 
 /**
+ * Dia em que a programação foi criada, no fuso dela. Depois das 21h de Brasília
+ * já é amanhã em UTC: com o dia do servidor, a programação criada à noite só
+ * valeria no dia seguinte, e o despertador de hoje não tocaria.
+ */
+function diaDaCriacao(p: Programacao, fuso: string): string {
+  const instante = new Date(p.createdAt);
+  if (!p.createdAt.includes("T") || Number.isNaN(instante.getTime())) return localDayOf(p.createdAt);
+  return relogioNoFuso(instante, fuso).dia;
+}
+
+/**
  * Avisos que devem sair NESTE minuto — é o que o servidor pergunta a cada
  * minuto. O horário da programação é local de quem criou, então o "agora" é
  * convertido pro fuso dela: o servidor roda em UTC e, sem isso, o despertador
@@ -70,14 +78,16 @@ export function avisosDoMinuto(programacoes: Programacao[], agora: Date): AvisoD
   const avisos: AvisoDoDespertador[] = [];
   for (const p of programacoes) {
     if (!p.alarme) continue;
+    let fuso = p.fuso ?? FUSO_PADRAO;
     let relogio: { dia: string; minutos: number };
     try {
-      relogio = relogioNoFuso(agora, p.fuso ?? FUSO_PADRAO);
+      relogio = relogioNoFuso(agora, fuso);
     } catch {
       // Fuso inválido (dado corrompido) não pode derrubar os outros avisos.
-      relogio = relogioNoFuso(agora, FUSO_PADRAO);
+      fuso = FUSO_PADRAO;
+      relogio = relogioNoFuso(agora, fuso);
     }
-    if (!comDespertador(p, relogio.dia)) continue;
+    if (!valeNoDia(p, relogio.dia, diaDaCriacao(p, fuso))) continue;
     const inicio = minutosDoHorario(p.startTime);
     if (relogio.minutos === inicio) avisos.push(montar(p, relogio.dia, "hora"));
     else if (relogio.minutos === inicio - ANTECEDENCIA_MIN) avisos.push(montar(p, relogio.dia, "antes"));
@@ -96,7 +106,7 @@ export function avisosRestantesDoDia(
 ): (AvisoDoDespertador & { instanteMs: number })[] {
   const avisos: (AvisoDoDespertador & { instanteMs: number })[] = [];
   for (const p of programacoes) {
-    if (!comDespertador(p, dia)) continue;
+    if (!p.alarme || !valeNoDia(p, dia)) continue;
     const inicio = instanteLocal(dia, p.startTime);
     const candidatos = [
       { tipo: "antes" as const, instanteMs: inicio - ANTECEDENCIA_MIN * 60_000 },

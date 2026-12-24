@@ -128,13 +128,17 @@ export function instanteLocal(dia: string, hhmm: string): number {
   return new Date(`${dia}T${hhmm}:00`).getTime();
 }
 
-export function valeNoDia(p: Programacao, dia: string): boolean {
+/**
+ * `criadaEm` é o dia em que ela foi criada. O padrão usa o fuso de quem roda
+ * este código; o servidor, que roda em UTC, passa o dia no fuso da pessoa.
+ */
+export function valeNoDia(p: Programacao, dia: string, criadaEm = localDayOf(p.createdAt)): boolean {
   if (p.pausedAt) return false;
   // Dia pulado: o bloco foi apagado de propósito (feriado, folga). Sem isto,
   // a próxima checagem o recriaria e seria impossível tirar o dia.
   if ((p.diasPulados ?? []).includes(dia)) return false;
   // Não cria expediente em dias anteriores à própria programação.
-  if (dia < localDayOf(p.createdAt)) return false;
+  if (dia < criadaEm) return false;
   // Sem repetição: só o dia marcado, e nunca mais.
   if (p.dataUnica) return dia === p.dataUnica;
   return p.weekdays.includes(new Date(`${dia}T00:00:00`).getDay());

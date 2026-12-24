@@ -62,6 +62,24 @@ describe("despertador — o que toca em cada minuto (servidor)", () => {
     assert.equal(avisosDoMinuto([quintaANoite], utc("02:00", "2026-09-11")).length, 1);
   });
 
+  test("criada depois das 21h toca no mesmo dia, com o servidor já no dia seguinte", () => {
+    // 21:14 de quarta em Brasília; em UTC, onde o servidor roda, já é quinta.
+    const p = prog({
+      startTime: "21:16",
+      endTime: "23:00",
+      weekdays: [3],
+      dataUnica: "2026-12-23",
+      createdAt: "2026-12-24T00:14:35.519Z",
+    });
+    const fusoDoTeste = process.env.TZ;
+    process.env.TZ = "UTC";
+    try {
+      assert.deepEqual(avisosDoMinuto([p], new Date("2026-12-24T00:16:00.000Z")).map((a) => a.tipo), ["hora"]);
+    } finally {
+      process.env.TZ = fusoDoTeste;
+    }
+  });
+
   test("programação antiga sem fuso guardado cai no de Brasília", () => {
     assert.equal(avisosDoMinuto([prog({ fuso: undefined })], utc("11:00")).length, 1);
   });
