@@ -72,7 +72,7 @@ export function opcoesDoBloco(
       ];
   itens.push(
     { rotulo: "Editar", icone: "editar", aoEscolher: a.editar },
-    a.verNoQuadro && { rotulo: "Ver no Kanban", icone: "projetos", aoEscolher: a.verNoQuadro },
+    a.verNoQuadro && { rotulo: "Ver no projeto", icone: "projetos", aoEscolher: a.verNoQuadro },
     { rotulo: "Remover", icone: "excluir", perigo: true, aoEscolher: a.remover }
   );
   return itens.filter((i): i is ItemDeMenu => !!i);
