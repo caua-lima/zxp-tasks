@@ -48,7 +48,9 @@ test("perdoa um erro de digitação em palavra comprida, e só nela", () => {
   assert.equal(detectarHabito("choclate").preset, "acucar");
   // Uma letra de distância, outro assunto.
   assert.equal(detectarHabito("dores nas costas").preset, "personalizado");
-  assert.equal(simboloDoHabito("gostar de mim"), "🔥");
+  for (const t of ["gostar de mim", "Juntar", "contar"]) assert.equal(simboloDoHabito(t), "🔥", t);
+  assert.equal(iconePara("Juntar R$ 10.000"), "💰");
+  assert.equal(detectarHabito("instagran").preset, "redes");
   assert.equal(detectarHabito("postar menos").preset, "redes");
 });
 
@@ -68,7 +70,7 @@ test("o porquê só decide quando o título não diz nada", () => {
 
 test("contagem: evento primeiro, hábito depois, alvo por último", () => {
   conferir(
-    { "Viagem pro Rio": "✈️", "Aniversário da mãe": "🎂", "Cirurgia": "🏥", "Lançamento da mentoria": "🚀", "Roer unhas": "✋", "Dia D": "🎯" },
+    { "Pagar 3 parcelas": "💰", "Viagem pro Rio": "✈️", "Aniversário da mãe": "🎂", "Cirurgia": "🏥", "Lançamento da mentoria": "🚀", "Roer unhas": "✋", "Dia D": "🎯" },
     (t) => iconePara(t)
   );
   assert.equal(iconePara("Dia D", "voo às 14h"), "✈️");

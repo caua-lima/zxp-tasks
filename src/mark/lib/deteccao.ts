@@ -17,8 +17,13 @@ import { distancia, normalizar } from "./conhecimento/indice.ts";
 type Regra = readonly [resultado: string, termos: readonly string[]];
 
 const COMPRIDA = 6;
-/** Palavras certas que ficam a uma letra de um termo e não têm nada a ver com ele. */
-const NAO_E_ERRO = new Set(["gostar", "contar", "cansar", "correto", "caminhao"]);
+/**
+ * Letra faltando ou sobrando quase sempre é erro ("cigaro"). Letra TROCADA em
+ * palavra média costuma ser outra palavra: juntar/jantar, gostar/gastar.
+ */
+const COMPRIDA_PARA_TROCA = 8;
+/** Palavra certa que mesmo assim fica a uma letra de um termo. */
+const NAO_E_ERRO = new Set(["caminhao"]);
 
 /** "ciagrro" e "cigarro" são vizinhas trocadas: para quem digita, é um erro só. */
 function trocaDeVizinhas(a: string, b: string): boolean {
@@ -34,7 +39,8 @@ function palavraCasa(palavra: string, alvo: string, perdoar: boolean): boolean {
   if (!perdoar || palavra.length < COMPRIDA || t.length < COMPRIDA) return false;
   if (palavra[0] !== t[0] || NAO_E_ERRO.has(palavra)) return false;
   const p = comeco ? palavra.slice(0, t.length) : palavra;
-  return distancia(p, t, 1) <= 1 || trocaDeVizinhas(p, t);
+  if (trocaDeVizinhas(p, t)) return true;
+  return (p.length !== t.length || t.length >= COMPRIDA_PARA_TROCA) && distancia(p, t, 1) <= 1;
 }
 
 function casa(palavras: string[], termo: string, perdoar: boolean): boolean {
@@ -86,7 +92,7 @@ const SIMBOLOS_DE_HABITO: readonly Regra[] = [
   ["📺", ["netflix", "televisao", "tv", "serie*", "maratonar", "youtube"]],
   ["📵", ["rede* social*", "redes sociais", "instagram", "insta", "tiktok", "twitter", "facebook", "reels", "scroll", "celular", "tela*", "whatsapp", "postar", "doomscroll*"]],
   ["💸", ["gastar", "gasto*", "comprar", "compras", "cartao credito", "shopee", "shein", "impulso", "divida*", "parcelar"]],
-  ["💰", ["economizar", "guardar dinheiro", "juntar dinheiro", "poupar", "investir", "dinheiro"]],
+  ["💰", ["economizar", "guardar dinheiro", "juntar r", "poupar", "investir", "dinheiro", "reais"]],
   ["🌙", ["dormir tarde", "madrugada*", "virar noite", "insonia", "dormir", "sono"]],
   ["⏰", ["acordar", "atraso*", "atrasar", "atrasad*", "soneca", "despertador", "pontual*", "cedo"]],
   ["⏳", ["procrastin*", "enrolar", "enrolacao", "adiar", "deixar depois", "preguica"]],
