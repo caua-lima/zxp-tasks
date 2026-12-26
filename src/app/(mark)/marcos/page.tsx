@@ -3,6 +3,7 @@ import { Icone as Traco } from "@/components/ui/Icone";
 import { prisma } from "@/mark/lib/db";
 import { exigirSessao } from "@/mark/lib/auth";
 import { CartaoMarco } from "@/mark/components/CartaoMarco";
+import { simboloDoMarco } from "@/mark/lib/deteccao";
 import { BannerNotificacoes } from "@/mark/components/Push";
 import { ResumoGeral } from "@/mark/components/ResumoGeral";
 import { CartaoSono } from "@/mark/components/CartaoSono";
@@ -88,7 +89,7 @@ export default async function PaginaMarcos() {
                 id: m.id,
                 titulo: m.titulo,
                 preset: m.preset,
-                emoji: m.emoji,
+                emoji: simboloDoMarco(m),
                 cicloInicio: m.cicloInicio.toISOString(),
                 ativo: m.ativo,
                 unidadesPorDia: m.unidadesPorDia,

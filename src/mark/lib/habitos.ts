@@ -309,7 +309,7 @@ export const PRESETS: Preset[] = [
   {
     id: "unhas",
     rotulo: "Parar de roer unhas",
-    emoji: "💅",
+    emoji: "✋",
     sufixo: "sem roer",
     unidade: "episódios",
     contexto:

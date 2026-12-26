@@ -1,3 +1,4 @@
+import { simboloDoMarco } from "@/mark/lib/deteccao";
 import { prisma } from "@/mark/lib/db";
 import { exigirSessao } from "@/mark/lib/auth";
 import { preset, situacao, DIA } from "@/mark/lib/habitos";
@@ -43,7 +44,7 @@ export default async function PaginaConquistas() {
       conquistas.push({
         marcoId: m.id,
         marcoTitulo: m.titulo,
-        emoji: m.emoji,
+        emoji: simboloDoMarco(m),
         chave: x.chave,
         titulo: x.titulo,
         corpo: x.corpo,
@@ -60,7 +61,7 @@ export default async function PaginaConquistas() {
     if (s.proximo) {
       proximas.push({
         marcoId: m.id,
-        emoji: m.emoji,
+        emoji: simboloDoMarco(m),
         titulo: s.proximo.titulo,
         faltaMs: s.proximo.ms - decorrido,
         ms: s.proximo.ms,

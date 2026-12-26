@@ -1,3 +1,4 @@
+import { simboloDaContagem, simboloDoMarco } from "@/mark/lib/deteccao";
 import { prisma } from "@/mark/lib/db";
 import { type MarcoDef, preset, situacao } from "@/mark/lib/habitos";
 import {
@@ -104,7 +105,7 @@ export async function retratoDoUsuario(userId: string, agora = new Date()): Prom
       titulo: m.titulo,
       presetId: m.preset,
       rotulo: p.rotulo,
-      emoji: m.emoji,
+      emoji: simboloDoMarco(m),
       sufixo: p.sufixo,
       contextoClinico: p.contexto,
       porque: m.porque?.trim() || null,
@@ -140,7 +141,7 @@ export async function retratoDoUsuario(userId: string, agora = new Date()): Prom
     marcos,
     contagens: u.contagens.map((c) => ({
       titulo: c.titulo,
-      emoji: c.emoji,
+      emoji: simboloDaContagem(c),
       descricao: c.descricao,
       alvo: c.alvo,
       faltaMs: c.alvo.getTime() - agora.getTime(),

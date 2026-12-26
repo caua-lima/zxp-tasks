@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/mark/lib/db";
 import { exigirSessao } from "@/mark/lib/auth";
 import { DetalheMarco } from "@/mark/components/DetalheMarco";
+import { simboloDoMarco } from "@/mark/lib/deteccao";
 import { montarPainel } from "@/mark/lib/painel-progresso";
 import { resolverReferencia } from "@/mark/lib/servicos/progresso";
 
@@ -38,7 +39,7 @@ export default async function PaginaMarco({
         id: marco.id,
         titulo: marco.titulo,
         preset: marco.preset,
-        emoji: marco.emoji,
+        emoji: simboloDoMarco(marco),
         porque: marco.porque,
         inicio: marco.inicio.toISOString(),
         cicloInicio: marco.cicloInicio.toISOString(),

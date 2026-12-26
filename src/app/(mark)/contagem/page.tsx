@@ -1,3 +1,4 @@
+import { simboloDaContagem } from "@/mark/lib/deteccao";
 import { prisma } from "@/mark/lib/db";
 import { exigirSessao } from "@/mark/lib/auth";
 import { fusoDoUsuario } from "@/mark/lib/usuario";
@@ -76,7 +77,7 @@ async function ListaRegressiva({ uid, agora, fuso }: { uid: string; agora: numbe
   const paraCliente = (c: (typeof ativas)[number]) => ({
     id: c.id,
     titulo: c.titulo,
-    emoji: c.emoji,
+    emoji: simboloDaContagem(c),
     descricao: c.descricao,
     alvo: c.alvo.toISOString(),
     criadoEm: c.criadoEm.toISOString(),

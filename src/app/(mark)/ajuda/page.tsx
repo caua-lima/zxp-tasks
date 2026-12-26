@@ -1,3 +1,4 @@
+import { simboloDoMarco } from "@/mark/lib/deteccao";
 import { Suspense } from "react";
 import { prisma } from "@/mark/lib/db";
 import { exigirSessao } from "@/mark/lib/auth";
@@ -50,7 +51,7 @@ export default async function PaginaAjuda() {
     sit = {
       temMarcos: true,
       titulo: marco.titulo,
-      emoji: marco.emoji,
+      emoji: simboloDoMarco(marco),
       sufixo: p.sufixo,
       cicloInicio: marco.cicloInicio.toISOString(),
       proximoTitulo: s.proximo?.titulo ?? null,
