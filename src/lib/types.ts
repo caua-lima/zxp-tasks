@@ -310,8 +310,29 @@ export interface Meta {
    * vira o total acumulado.
    */
   registros: Record<string, number>;
+  lembrete?: LembreteDeMeta;
   createdAt: string;
   archivedAt?: string;
+}
+
+/** Hora em que o celular lembra de uma meta. Vale o relógio de quem a criou. */
+export interface LembreteDeMeta {
+  /** Horário local "HH:MM". */
+  hora: string;
+  /** 0 = domingo … 6 = sábado. */
+  dias: number[];
+}
+
+/** Avisos que falam das metas em conjunto. Ausente = todos ligados. */
+export interface AvisosDeMetas {
+  /** À noite, o que ainda falta hoje: "HH:MM", ou null se desligado. */
+  faltam: string | null;
+  /** Resumo das metas do ano, domingo às 19h. */
+  semana: boolean;
+  /** Meta do ano abaixo do ritmo, no primeiro dia do mês. */
+  atraso: boolean;
+  /** Fuso (IANA) da pessoa: quem dispara é o servidor, que roda em UTC. */
+  fuso?: string;
 }
 
 /**
@@ -326,6 +347,7 @@ export interface MetaDoAno {
   /** Até quanto contar. 1 = só marcar como feita. */
   alvo: number;
   feito: number;
+  lembrete?: LembreteDeMeta;
   createdAt: string;
   updatedAt: string;
 }
@@ -393,6 +415,7 @@ export interface BoardSettings {
    * quem pausa quem, nunca como o tempo é medido.
    */
   parallelTimers: boolean;
+  avisosDeMetas?: AvisosDeMetas;
 }
 
 export interface Board {

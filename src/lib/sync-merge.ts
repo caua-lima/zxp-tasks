@@ -1,5 +1,5 @@
 import { normalizarSessoes } from "./tempo";
-import { Board, Meta, MetaDoAno, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
+import { Board, LembreteDeMeta, Meta, MetaDoAno, Programacao, ScheduleBlock, Task, Topic, WeeklyReviewNote } from "./types";
 
 /**
  * Assinatura canônica: JSON com as chaves de cada objeto em ordem e sem
@@ -114,6 +114,13 @@ function mesclarMapa<V>(
   return Object.fromEntries(lista.map((e) => [e.k, e.v]));
 }
 
+/** Pôr um lembrete no PC e marcar o dia no celular são mudanças diferentes: valem as duas. */
+function lembreteMesclado<T extends { lembrete?: LembreteDeMeta }>(l: T, r: T, b: T | undefined, vence: T) {
+  const lembrete =
+    b && igual(l.lembrete, b.lembrete) ? r.lembrete : b && igual(r.lembrete, b.lembrete) ? l.lembrete : vence.lembrete;
+  return { lembrete };
+}
+
 /**
  * Metas: o mesmo dia anotado nos dois aparelhos é mesclado dia a dia. Só um
  * lado anotou → vale a anotação (inclusive desfazer). Os dois mexeram no
@@ -122,6 +129,7 @@ function mesclarMapa<V>(
 function conflitoDeMeta(temBase: boolean) {
   return (l: Meta, r: Meta, b: Meta | undefined): Meta => ({
     ...escolher(l, r, temBase),
+    ...lembreteMesclado(l, r, b, escolher(l, r, temBase)),
     registros: mesclarMapa(l.registros, b?.registros ?? null, r.registros, (x, y) => Math.max(x, y)),
   });
 }
@@ -133,6 +141,7 @@ function conflitoDeMeta(temBase: boolean) {
 function conflitoDeMetaDoAno(temBase: boolean) {
   return (l: MetaDoAno, r: MetaDoAno, b: MetaDoAno | undefined): MetaDoAno => ({
     ...escolher(l, r, temBase),
+    ...lembreteMesclado(l, r, b, escolher(l, r, temBase)),
     feito: b && l.feito === b.feito ? r.feito : b && r.feito === b.feito ? l.feito : Math.max(l.feito, r.feito),
   });
 }

@@ -14,6 +14,10 @@ export interface CargaDePush {
   corpo: string;
   /** Etiqueta da notificação; sem ela o service worker usa a do bloco. */
   tag?: string;
+  /** Tela que abre ao tocar no aviso. */
+  url?: string;
+  /** Toca de novo mesmo que troque um aviso com a mesma etiqueta. */
+  renovar?: boolean;
   /** Fica na tela até dispensar e vibra — despertador. */
   insistente?: boolean;
 }

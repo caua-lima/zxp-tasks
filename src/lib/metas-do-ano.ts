@@ -1,4 +1,6 @@
-import { MetaDoAno } from "./types";
+import { daysBetween, localDayOf } from "./date-utils";
+import { comLembrete } from "./metas";
+import { LembreteDeMeta, MetaDoAno } from "./types";
 
 /**
  * Metas do ano: "Ler 4 livros em 2027". Um número pra alcançar até dezembro, no
@@ -42,17 +44,24 @@ export function novaMetaDoAno(input: NovaMetaDoAnoInput, id: string, nowIso: str
   };
 }
 
-export type MudancaDaMetaDoAno = Partial<Pick<MetaDoAno, "title" | "alvo" | "feito">>;
+export type MudancaDaMetaDoAno = Partial<Pick<MetaDoAno, "title" | "alvo" | "feito">> & {
+  /** null tira o lembrete */
+  lembrete?: LembreteDeMeta | null;
+};
 
 /** Nome vazio não apaga o que estava; o feito pode passar do alvo, mas nunca é negativo. */
 export function mudarMetaDoAno(meta: MetaDoAno, m: MudancaDaMetaDoAno, nowIso: string): MetaDoAno {
   const proxima = {
-    ...meta,
+    ...(m.lembrete === undefined ? meta : comLembrete(meta, m.lembrete)),
     title: m.title?.trim() || meta.title,
     alvo: m.alvo === undefined ? meta.alvo : inteiro(m.alvo, 1),
     feito: m.feito === undefined ? meta.feito : inteiro(m.feito, 0),
   };
-  const igual = proxima.title === meta.title && proxima.alvo === meta.alvo && proxima.feito === meta.feito;
+  const igual =
+    proxima.title === meta.title &&
+    proxima.alvo === meta.alvo &&
+    proxima.feito === meta.feito &&
+    proxima.lembrete === meta.lembrete;
   return igual ? meta : { ...proxima, updatedAt: nowIso };
 }
 
@@ -75,4 +84,39 @@ export function anosDasMetas(metas: MetaDoAno[], hoje: string): number[] {
   const anos = new Set([...metas.map((m) => m.ano), anoPadrao(metas, hoje)]);
   if (mes >= 11) anos.add(ano + 1);
   return [...anos].sort((a, b) => a - b);
+}
+
+export interface Ritmo {
+  /** Quanto já daria pra ter feito, indo no mesmo passo até dezembro. */
+  esperado: number;
+  atrasada: boolean;
+  /** Dias que ainda restam no ano, contando hoje. */
+  diasRestantes: number;
+}
+
+/**
+ * Como a meta está em relação ao calendário. Conta de quando ela foi criada:
+ * "Ler 4 livros" escrita em julho não nasce devendo dois. Meta de só marcar não
+ * tem passo; ela pesa a partir de outubro.
+ *
+ * `null` fora do ano dela, ou se já está concluída: não há ritmo a cobrar.
+ */
+export function ritmoDaMeta(m: MetaDoAno, hoje: string): Ritmo | null {
+  if (metaConcluida(m) || Number(hoje.slice(0, 4)) !== m.ano) return null;
+  const criada = localDayOf(m.createdAt);
+  const inicio = criada > `${m.ano}-01-01` ? criada : `${m.ano}-01-01`;
+  const virada = `${m.ano + 1}-01-01`;
+  const passou = Math.max(0, daysBetween(inicio, hoje)) / Math.max(1, daysBetween(inicio, virada));
+  const esperado = m.alvo === 1 ? (hoje >= `${m.ano}-10-01` ? 1 : 0) : Math.floor(m.alvo * passou);
+  return { esperado, atrasada: m.feito < esperado, diasRestantes: daysBetween(hoje, virada) };
+}
+
+/** O passo pra ainda chegar: "2 por mês", "1 a cada 6 semanas". Vazio pra meta de marcar. */
+export function passoQueFalta(m: MetaDoAno, r: Ritmo): string {
+  const falta = m.alvo - m.feito;
+  if (m.alvo === 1 || falta <= 0) return "";
+  const porMes = falta / (r.diasRestantes / 30);
+  if (porMes >= 1) return `${Math.ceil(porMes).toLocaleString("pt-BR")} por mês`;
+  const semanas = Math.max(1, Math.floor(r.diasRestantes / 7 / falta));
+  return semanas === 1 ? "1 por semana" : `1 a cada ${semanas} semanas`;
 }

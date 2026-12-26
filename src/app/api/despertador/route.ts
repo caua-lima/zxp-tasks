@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { migrateBoard } from "@/lib/task-migrations";
 import { avisosDoMinuto } from "@/lib/despertador";
-import { Inscricao, enviarPush, pushConfiguradoNoServidor } from "@/lib/push-envio";
+import { avisosDeMetasDoMinuto } from "@/lib/lembretes-de-metas";
+import { CargaDePush, Inscricao, enviarPush, pushConfiguradoNoServidor } from "@/lib/push-envio";
 
 /**
  * Despertador: chamado UMA VEZ POR MINUTO por um agendador (o `pg_cron` do
@@ -11,7 +12,8 @@ import { Inscricao, enviarPush, pushConfiguradoNoServidor } from "@/lib/push-env
  * Um site não acorda sozinho no horário: com o app fechado não existe
  * código rodando no aparelho. Quem sabe que deu 7h50 é este servidor, que
  * olha as programações com despertador ligado e manda um push — o serviço de
- * push do fabricante é que acorda o service worker no celular.
+ * push do fabricante é que acorda o service worker no celular. Os lembretes
+ * das metas saem pela mesma porta.
  *
  * Não guarda estado: a cada chamada responde "o que toca NESTE minuto". Como
  * o agendador chama uma vez por minuto, cada aviso sai uma vez; se chamar
@@ -48,7 +50,16 @@ export async function POST(request: Request) {
 
   for (const linha of quadros ?? []) {
     if (!linha.data) continue;
-    const avisos = avisosDoMinuto(migrateBoard(linha.data).programacoes, agora);
+    const quadro = migrateBoard(linha.data);
+    const avisos: CargaDePush[] = [
+      ...avisosDoMinuto(quadro.programacoes, agora).map((a) => ({
+        titulo: a.titulo,
+        corpo: a.corpo,
+        tag: a.tag,
+        insistente: a.tipo === "hora",
+      })),
+      ...avisosDeMetasDoMinuto(quadro, agora).map((a) => ({ ...a, url: "/?tela=metas" })),
+    ];
     if (avisos.length === 0) continue;
 
     const { data: inscricoes } = await supabase
@@ -59,12 +70,7 @@ export async function POST(request: Request) {
 
     for (const aviso of avisos) {
       avisosDisparados++;
-      const resultado = await enviarPush(inscricoes as Inscricao[], {
-        titulo: aviso.titulo,
-        corpo: aviso.corpo,
-        tag: aviso.tag,
-        insistente: aviso.tipo === "hora",
-      });
+      const resultado = await enviarPush(inscricoes as Inscricao[], aviso);
       enviados += resultado.enviados;
       if (resultado.mortas.length > 0) {
         await supabase.from("push_subscriptions").delete().in("endpoint", resultado.mortas);

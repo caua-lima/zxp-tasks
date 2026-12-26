@@ -4,7 +4,9 @@ import {
   ChecklistItem,
   ScheduleBlock,
   CURRENT_SCHEMA_VERSION,
+  AvisosDeMetas,
   Grupo,
+  LembreteDeMeta,
   Recurrence,
   Task,
   TaskPriority,
@@ -18,6 +20,8 @@ import {
   emptyBoard,
 } from "./types";
 import { MARCA_AZUL } from "./marca";
+import { AVISOS_DE_METAS_PADRAO } from "./metas";
+import { horarioValido } from "./programacao";
 import { normalizeUrl } from "./wishlist";
 
 /**
@@ -385,8 +389,32 @@ function migrateMeta(raw: unknown): Meta | null {
     startDate,
     days: inteiroPositivo(r.days),
     registros,
+    ...migrateLembrete(r.lembrete),
     createdAt: asString(r.createdAt) ?? SAFE_FALLBACK_DATE,
     archivedAt: asString(r.archivedAt),
+  };
+}
+
+/** Sem hora válida ou sem nenhum dia, o lembrete nunca tocaria: é como não ter. */
+function migrateLembrete(raw: unknown): { lembrete?: LembreteDeMeta } {
+  if (!raw || typeof raw !== "object") return {};
+  const { hora, dias } = raw as Record<string, unknown>;
+  if (typeof hora !== "string" || !horarioValido(hora) || !Array.isArray(dias)) return {};
+  const validos = [...new Set(dias.filter((d): d is number => Number.isInteger(d) && d >= 0 && d <= 6))];
+  return validos.length > 0 ? { lembrete: { hora, dias: validos } } : {};
+}
+
+function migrateAvisosDeMetas(raw: unknown): { avisosDeMetas?: AvisosDeMetas } {
+  if (!raw || typeof raw !== "object") return {};
+  const r = raw as Record<string, unknown>;
+  const fuso = asString(r.fuso);
+  return {
+    avisosDeMetas: {
+      faltam: r.faltam === null ? null : typeof r.faltam === "string" && horarioValido(r.faltam) ? r.faltam : AVISOS_DE_METAS_PADRAO.faltam,
+      semana: r.semana !== false,
+      atraso: r.atraso !== false,
+      ...(fuso ? { fuso } : {}),
+    },
   };
 }
 
@@ -405,6 +433,7 @@ function migrateMetaDoAno(raw: unknown): MetaDoAno | null {
     ano: r.ano,
     alvo: inteiro(r.alvo, 1),
     feito: inteiro(r.feito, 0),
+    ...migrateLembrete(r.lembrete),
     createdAt,
     updatedAt: asString(r.updatedAt) ?? createdAt,
   };
@@ -519,6 +548,7 @@ export function migrateBoard(raw: unknown): Board {
       // Verdadeiro se já rodou (agora ou antes) — impede a próxima carga de
       // recriar grupos que a pessoa apagou de propósito.
       groupsSeeded: jaSemeouGrupos || groups.length > 0,
+      ...migrateAvisosDeMetas(settingsBrutos.avisosDeMetas),
     },
   };
 }

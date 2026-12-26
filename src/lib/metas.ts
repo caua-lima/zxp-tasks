@@ -1,4 +1,4 @@
-import { Board, Meta, ScheduleBlock } from "./types";
+import { AvisosDeMetas, Board, LembreteDeMeta, Meta, ScheduleBlock } from "./types";
 import { addDaysISO } from "./date-utils";
 
 /**
@@ -8,6 +8,11 @@ import { addDaysISO } from "./date-utils";
  * 22h no Brasil contar como o dia seguinte, e a sequência quebraria sozinha
  * justamente de quem lê à noite.
  */
+
+/** Quem nunca mexeu nos avisos recebe todos; cada um se desliga em Metas. */
+export const AVISOS_DE_METAS_PADRAO: AvisosDeMetas = { faltam: "21:00", semana: true, atraso: true };
+
+export const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6];
 
 export interface NovaMetaInput {
   title: string;
@@ -29,6 +34,14 @@ export function novaMeta(input: NovaMetaInput, id: string, nowIso: string): Meta
     registros: {},
     createdAt: nowIso,
   };
+}
+
+/** Põe, troca ou tira (null) o lembrete. Sem ele a chave some, em vez de ficar vazia. */
+export function comLembrete<T extends { lembrete?: LembreteDeMeta }>(meta: T, lembrete: LembreteDeMeta | null): T {
+  const nova = { ...meta };
+  if (lembrete) nova.lembrete = lembrete;
+  else delete nova.lembrete;
+  return nova;
 }
 
 export function ultimoDiaDaMeta(meta: Meta): string {
@@ -186,6 +199,16 @@ export function marcarMetas(board: Board, metaIds: string[], dia: string): Board
 export function aplicarMetasDoBloco(board: Board, block: ScheduleBlock, dia: string): Board {
   const task = block.taskId ? board.tasks.find((t) => t.id === block.taskId) : undefined;
   return marcarMetas(board, [...(block.metaIds ?? []), ...(task?.metaIds ?? [])], dia);
+}
+
+/** "1 página", "2 páginas": a pessoa escreve a unidade no plural, e um é um. */
+export function comUnidade(quanto: number, unidade: string): string {
+  const u = unidade.trim();
+  const singular = u
+    .replace(/ões$/i, "ão")
+    .replace(/([rz])es$/i, "$1")
+    .replace(/s$/i, "");
+  return `${quanto.toLocaleString("pt-BR")} ${quanto === 1 && u.length > 2 ? singular : u}`.trim();
 }
 
 /** Frase curta da meta: "Ler 2 páginas por dia". */
