@@ -149,6 +149,8 @@ self.addEventListener("push", (event) => {
       icon: "/manifest-icon-192",
       badge: "/manifest-icon-192",
       tag: typeof dados.tag === "string" ? dados.tag : "zxp-bloco-rodando",
+      // Sem isto, um aviso que troca outro com a mesma etiqueta chega mudo.
+      renotify: typeof dados.tag === "string" && dados.renovar === true,
       requireInteraction: dados.insistente === true || dados.urgente === true,
       vibrate:
         dados.insistente === true

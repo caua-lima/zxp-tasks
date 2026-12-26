@@ -4,7 +4,8 @@
  * Roda a cada poucos minutos (cron) e também quando o app é aberto. Decide o
  * que está "vencido" para cada usuário e dispara o push — sempre gravando um
  * registro em `Enviada` ANTES de enviar, para que dois ticks simultâneos nunca
- * mandem a mesma notificação duas vezes.
+ * mandem a mesma notificação duas vezes. Se nenhum aparelho recebeu por uma
+ * falha passageira, o registro é desfeito e o próximo tick tenta de novo.
  */
 import { prisma } from "@/mark/lib/db";
 import { enviarPush, type Payload } from "@/mark/lib/push";
@@ -12,13 +13,12 @@ import { DIA, preset, situacao } from "@/mark/lib/habitos";
 import { diaLocal, duracaoExtenso, horaLocal, reais, rotuloMs, impacto } from "@/mark/lib/formato";
 import { textoContagem, textoFoco } from "@/mark/lib/mensagens";
 import { decidirLembrete, minutosLocais } from "@/mark/lib/rastreio/lembrete";
+import { avisoDaHoraDificil, avisoDoDesde, avisosDoMarco, emSilencio } from "@/mark/lib/avisos-marcos";
+import { simboloDaContagem, simboloDoMarco } from "@/mark/lib/deteccao";
 import { doseVigente } from "@/mark/lib/rastreio/medicamento";
 import { tabelaAusente } from "@/mark/lib/servicos/preferencias";
 
 const EPOCH = new Date(0);
-
-/** Marcos atingidos há mais tempo que isso são registrados sem notificar. */
-const JANELA_ATRASO = 6 * 60 * 60 * 1000;
 
 type Item = {
   tipo: string;
@@ -34,8 +34,10 @@ type Item = {
  * Grava o registro e envia. Retorna false se já tinha sido enviada antes.
  */
 async function despachar(userId: string, item: Item, mudo = false): Promise<boolean> {
+  let id: string;
   try {
-    await prisma.enviada.create({
+    const registro = await prisma.enviada.create({
+      select: { id: true },
       data: {
         userId,
         tipo: item.tipo,
@@ -46,12 +48,18 @@ async function despachar(userId: string, item: Item, mudo = false): Promise<bool
         corpo: item.registro?.corpo ?? item.payload.corpo,
       },
     });
+    id = registro.id;
   } catch {
     return false; // violação de unique = já enviada
   }
   if (mudo) return false;
-  await enviarPush(userId, item.payload);
-  return true;
+  const entrega = await enviarPush(userId, { ...item.payload, renovar: true }).catch(() => ({ entregues: 0, passageiras: 1 }));
+  if (entrega.entregues === 0 && entrega.passageiras > 0) {
+    // Quem chama só repete enquanto o aviso ainda está na hora dele.
+    await prisma.enviada.delete({ where: { id } }).catch(() => {});
+    return false;
+  }
+  return entrega.entregues > 0;
 }
 
 function dentroDaJanela(hora: number, alvo: number, largura = 3) {
@@ -65,13 +73,16 @@ function diasDeCalendario(tz: string, de: Date, ate: Date): number {
   return Math.round((b - a) / DIA);
 }
 
+const linhaDoMarco = (x: { simbolo: string; decorrido: number; p: { sufixo: string } }) =>
+  `${x.simbolo} ${duracaoExtenso(x.decorrido)} ${x.p.sufixo}`;
+
 export type Resultado = { enviadas: number; detalhes: string[] };
 
 export async function processarUsuario(userId: string, agora = new Date()): Promise<Resultado> {
   const u = await prisma.user.findUnique({
     where: { id: userId },
     include: {
-      marcos: { where: { ativo: true, arquivadoEm: null } },
+      marcos: { where: { ativo: true, arquivadoEm: null }, orderBy: { criadoEm: "asc" } },
       // Arquivar uma contagem também a silencia: sem isso arquivar só esconderia
       // e os avisos diários continuariam chegando.
       contagens: { where: { arquivadoEm: null } },
@@ -91,69 +102,102 @@ export async function processarUsuario(userId: string, agora = new Date()): Prom
   let enviadas = 0;
 
   /* ------------------------------ marcos -------------------------------- */
-  if (u.notifMarcos) {
-    for (const m of u.marcos) {
-      const decorrido = agora.getTime() - m.cicloInicio.getTime();
-      if (decorrido < 0) continue;
+  // Quanto cada um já juntou, para o meio-dia e a noite falarem de todos.
+  const andamento = u.marcos
+    .map((m) => ({ m, p: preset(m.preset), simbolo: simboloDoMarco(m), decorrido: agora.getTime() - m.cicloInicio.getTime() }))
+    .filter((x) => x.decorrido >= 0);
 
-      const p = preset(m.preset);
-      const atingidos = p.marcos.filter((x) => x.ms <= decorrido);
-      if (atingidos.length === 0) continue;
+  if (u.notifMarcos && !emSilencio(hora)) {
+    const doMarco = (id: string, chave: string, ciclo: Date, texto: { titulo: string; corpo: string }): Item => ({
+      tipo: "marco",
+      refId: id,
+      chave,
+      ciclo,
+      payload: {
+        titulo: texto.titulo,
+        corpo: texto.corpo,
+        url: `/marcos/${id}`,
+        // Uma etiqueta por aviso: com uma só por marco, o de 12 horas trocava o
+        // de 6 horas que ainda estava na tela, sem tocar.
+        tag: `marco-${id}-${chave}`,
+        urgente: true,
+        acoes: [
+          { acao: "abrir", titulo: "Ver marco" },
+          { acao: "conquistas", titulo: "Conquistas" },
+        ],
+      },
+    });
 
-      const jaEnviadas = new Set(
-        (
-          await prisma.enviada.findMany({
-            where: { refId: m.id, ciclo: m.cicloInicio },
-            select: { chave: true },
-          })
-        ).map((e) => e.chave)
+    for (const { m } of andamento) {
+      const enviados = new Set(
+        (await prisma.enviada.findMany({ where: { refId: m.id, ciclo: m.cicloInicio }, select: { chave: true } })).map((e) => e.chave)
       );
+      const st = impacto(m, agora.getTime());
+      const extras: string[] = [];
+      if (st.dinheiroEconomizado && st.dinheiroEconomizado >= 1) extras.push(`${reais(st.dinheiroEconomizado)} economizados`);
+      if (st.unidadesEvitadas && st.unidadesEvitadas >= 1) extras.push(`${st.unidadesEvitadas} ${st.unidadeNome} a menos`);
 
-      const pendentes = atingidos.filter((x) => !jaEnviadas.has(x.chave));
-      if (pendentes.length === 0) continue;
+      for (const a of avisosDoMarco({ ...m, melhorMs: Number(m.melhorMs) }, enviados, agora, tz, extras)) {
+        if (await despachar(userId, doMarco(m.id, a.chave, m.cicloInicio, a), a.mudo)) {
+          enviadas++;
+          detalhes.push(`marco → ${a.chave}`);
+        }
+      }
+    }
 
-      // Só o marco mais recente vira notificação; os antigos ficam registrados
-      // em silêncio para não estourar o celular com uma rajada.
-      const ultimo = pendentes[pendentes.length - 1];
-      const atrasado = decorrido - ultimo.ms > JANELA_ATRASO;
+    // Um por vez, do primeiro marco que tiver um horário ruim chegando; cada marco, uma vez por dia.
+    const recaidas = await prisma.recaida.findMany({
+      where: { marcoId: { in: andamento.map((x) => x.m.id) } },
+      orderBy: { quando: "desc" },
+      take: 300,
+      select: { marcoId: true, quando: true },
+    });
+    for (const { m } of andamento) {
+      const texto = avisoDaHoraDificil(
+        { ...m, melhorMs: Number(m.melhorMs) },
+        recaidas.filter((r) => r.marcoId === m.id).map((r) => r.quando),
+        agora,
+        tz
+      );
+      if (!texto) continue;
+      const item = doMarco(m.id, `dificil-${hoje}`, EPOCH, texto);
+      item.payload.url = "/ajuda?sos=1";
+      item.payload.acoes = [
+        { acao: "sos", titulo: "Estou com vontade" },
+        { acao: "marcos", titulo: "Ver meus marcos" },
+      ];
+      if (await despachar(userId, item)) {
+        enviadas++;
+        detalhes.push("hora difícil");
+      }
+      break;
+    }
 
-      for (const x of pendentes) {
-        const eOUltimo = x.chave === ultimo.chave;
-        const mudo = !eOUltimo || atrasado;
-        const st = impacto(
-          { preset: m.preset, cicloInicio: m.cicloInicio, unidadesPorDia: m.unidadesPorDia, gastoDiario: m.gastoDiario },
-          agora.getTime()
-        );
-        const extras: string[] = [];
-        if (st.dinheiroEconomizado && st.dinheiroEconomizado >= 1)
-          extras.push(`${reais(st.dinheiroEconomizado)} economizados`);
-        if (st.unidadesEvitadas && st.unidadesEvitadas >= 1)
-          extras.push(`${st.unidadesEvitadas} ${st.unidadeNome} a menos`);
-
-        const ok = await despachar(
-          userId,
-          {
-            tipo: "marco",
-            refId: m.id,
-            chave: x.chave,
-            ciclo: m.cicloInicio,
-            payload: {
-              titulo: `${p.emoji} ${x.titulo.toUpperCase()}`,
-              corpo: extras.length ? `${x.corpo}\n\n${extras.join(" · ")}` : x.corpo,
-              url: `/marcos/${m.id}`,
-              tag: `marco-${m.id}`,
-              urgente: true,
-              acoes: [
-                { acao: "abrir", titulo: "Ver marco" },
-                { acao: "conquistas", titulo: "Conquistas" },
-              ],
-            },
+    // Contagens "desde": semana, meses e aniversários, na hora do resumo.
+    if (dentroDaJanela(hora, Math.max(7, u.horaResumo))) {
+      const desde = await prisma.acompanhamento.findMany({
+        where: { userId, arquivadoEm: null },
+        select: { id: true, titulo: true, categoria: true, emoji: true, inicio: true },
+      });
+      for (const a of desde) {
+        const aviso = avisoDoDesde(a, agora, tz);
+        if (!aviso) continue;
+        const ok = await despachar(userId, {
+          tipo: "desde",
+          refId: a.id,
+          chave: aviso.chave,
+          ciclo: a.inicio,
+          payload: {
+            titulo: aviso.titulo,
+            corpo: aviso.corpo,
+            url: `/contagem/desde/${a.id}`,
+            tag: `desde-${a.id}-${aviso.chave}`,
+            acoes: [{ acao: "abrir", titulo: "Ver" }],
           },
-          mudo
-        );
+        });
         if (ok) {
           enviadas++;
-          detalhes.push(`marco ${m.titulo} → ${x.chave}`);
+          detalhes.push(`desde → ${aviso.chave}`);
         }
       }
     }
@@ -164,22 +208,25 @@ export async function processarUsuario(userId: string, agora = new Date()): Prom
     if (!c.notificar) continue;
     const restante = c.alvo.getTime() - agora.getTime();
 
+    const simbolo = simboloDaContagem(c);
+
     if (restante <= 0) {
-      // Chegou o dia.
+      if (emSilencio(hora)) continue;
+      // Chegou o dia. Se passou mais de um dia sem conseguir avisar, só registra.
       const ok = await despachar(userId, {
         tipo: "contagem",
         refId: c.id,
         chave: "chegou",
         ciclo: c.alvo,
         payload: {
-          titulo: `${c.emoji} CHEGOU O DIA: ${c.titulo}`,
+          titulo: `${simbolo} CHEGOU O DIA: ${c.titulo}`,
           corpo: c.descricao?.trim()
             ? `${c.descricao.trim()}\n\nÉ hoje. Aproveita.`
             : "É hoje. Você contou os dias até aqui — aproveita cada minuto.",
           url: "/contagem",
           tag: `contagem-${c.id}`,
         },
-      });
+      }, restante < -DIA);
       if (ok) {
         enviadas++;
         detalhes.push(`contagem ${c.titulo} → chegou`);
@@ -199,7 +246,7 @@ export async function processarUsuario(userId: string, agora = new Date()): Prom
     const principal = u.marcos[0];
     const texto = textoContagem({
       titulo: c.titulo,
-      emoji: c.emoji,
+      emoji: simbolo,
       descricao: c.descricao,
       faltaMs: restante,
       dias: faltam,
@@ -255,22 +302,16 @@ export async function processarUsuario(userId: string, agora = new Date()): Prom
   /* ------------------------- resumo da manhã ---------------------------- */
   if (u.notifResumoDiario && dentroDaJanela(hora, u.horaResumo) && (u.marcos.length || u.contagens.length)) {
     const linhas: string[] = [];
-    for (const m of u.marcos.slice(0, 4)) {
-      const d = agora.getTime() - m.cicloInicio.getTime();
-      const p = preset(m.preset);
-      const prox = p.marcos.find((x) => x.ms > d);
-      linhas.push(
-        prox
-          ? `${p.emoji} ${duracaoExtenso(d)} ${p.sufixo} — próximo marco: ${rotuloMs(prox.ms)}`
-          : `${p.emoji} ${duracaoExtenso(d)} ${p.sufixo}`
-      );
+    for (const { p, simbolo, decorrido } of andamento.slice(0, 4)) {
+      const prox = p.marcos.find((x) => x.ms > decorrido);
+      linhas.push(`${simbolo} ${duracaoExtenso(decorrido)} ${p.sufixo}${prox ? `. Próximo: ${rotuloMs(prox.ms)}` : ""}`);
     }
     const proxima = u.contagens
       .filter((c) => c.alvo.getTime() > agora.getTime())
       .sort((a, b) => a.alvo.getTime() - b.alvo.getTime())[0];
     if (proxima) {
       const faltam = diasDeCalendario(tz, agora, proxima.alvo);
-      linhas.push(`${proxima.emoji} ${proxima.titulo}: faltam ${faltam} ${faltam === 1 ? "dia" : "dias"}`);
+      linhas.push(`${simboloDaContagem(proxima)} ${proxima.titulo}: faltam ${faltam} ${faltam === 1 ? "dia" : "dias"}`);
     }
 
     if (linhas.length) {
@@ -297,10 +338,11 @@ export async function processarUsuario(userId: string, agora = new Date()): Prom
   /* --------------------------- foco do meio-dia ------------------------- */
   // O terceiro toque do dia. A tarde é onde a maioria escorrega, e é também
   // onde lembrar da recompensa funciona melhor do que lembrar da regra.
-  if (u.notifFoco && dentroDaJanela(hora, u.horaFoco) && u.marcos.length) {
-    const m = u.marcos[0];
-    const decorrido = agora.getTime() - m.cicloInicio.getTime();
-    const p = preset(m.preset);
+  if (u.notifFoco && dentroDaJanela(hora, u.horaFoco) && andamento.length) {
+    // Fala do que está mais perto de um marco, e lista os outros embaixo.
+    const falta = (x: (typeof andamento)[number]) => (situacao(x.m.preset, x.decorrido).proximo?.ms ?? Infinity) - x.decorrido;
+    const [principal, ...outros] = [...andamento].sort((a, b) => falta(a) - falta(b));
+    const { m, p, decorrido } = principal;
     const s = situacao(m.preset, decorrido);
 
     const proxima = u.contagens
@@ -329,7 +371,8 @@ export async function processarUsuario(userId: string, agora = new Date()): Prom
       chave: `foco-${hoje}`,
       ciclo: EPOCH,
       payload: {
-        ...texto,
+        titulo: texto.titulo,
+        corpo: [texto.corpo, ...outros.slice(0, 3).map(linhaDoMarco)].join("\n"),
         url: "/marcos",
         tag: "foco",
         acoes: [
@@ -345,18 +388,15 @@ export async function processarUsuario(userId: string, agora = new Date()): Prom
   }
 
   /* --------------------------- fecho da noite --------------------------- */
-  if (u.notifNoite && dentroDaJanela(hora, u.horaNoite) && u.marcos.length) {
-    const m = u.marcos[0];
-    const d = agora.getTime() - m.cicloInicio.getTime();
-    const p = preset(m.preset);
+  if (u.notifNoite && dentroDaJanela(hora, u.horaNoite) && andamento.length) {
     const ok = await despachar(userId, {
       tipo: "noite",
       refId: userId,
       chave: `noite-${hoje}`,
       ciclo: EPOCH,
       payload: {
-        titulo: `${p.emoji} Mais um dia fechado`,
-        corpo: `${duracaoExtenso(d)} ${p.sufixo}. Dormir agora é a forma mais fácil de ganhar as próximas 8 horas. Amanhã você acorda com esse número maior.`,
+        titulo: "🌙 Mais um dia fechado",
+        corpo: [...andamento.slice(0, 4).map(linhaDoMarco), "Dormir é a forma mais fácil de ganhar as próximas 8 horas."].join("\n"),
         url: "/marcos",
         tag: "noite",
         acoes: [{ acao: "abrir", titulo: "Ver meus marcos" }],

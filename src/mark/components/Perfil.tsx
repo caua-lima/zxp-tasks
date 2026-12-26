@@ -81,7 +81,7 @@ export function Perfil({
             ligado={prefs.notifMarcos}
             aoMudar={(v) => atualizar({ notifMarcos: v })}
             rotulo="Avisar a cada marco"
-            descricao="1h, 6h, 3 dias, 1 mês... no instante em que você bate."
+            descricao="No instante em que você bate, na véspera dos grandes, no recorde e antes da sua hora difícil. Entre 1h e 7h ele espera você acordar."
           />
           <Chave
             ligado={prefs.notifResumoDiario}

@@ -3,6 +3,7 @@ import { prisma } from "@/mark/lib/db";
 import { usuarioId } from "@/mark/lib/auth";
 import { enviarPush } from "@/mark/lib/push";
 import { preset } from "@/mark/lib/habitos";
+import { simboloDoMarco } from "@/mark/lib/deteccao";
 import { duracaoExtenso } from "@/mark/lib/formato";
 
 export const runtime = "nodejs";
@@ -22,7 +23,7 @@ export async function POST() {
         const p = preset(marco.preset);
         const d = Date.now() - marco.cicloInicio.getTime();
         return {
-          titulo: `${p.emoji} TESTE — ${duracaoExtenso(d).toUpperCase()} ${p.sufixo.toUpperCase()}`,
+          titulo: `${simboloDoMarco(marco)} TESTE — ${duracaoExtenso(d).toUpperCase()} ${p.sufixo.toUpperCase()}`,
           corpo: "É exatamente assim que a notificação vai chegar quando você bater um marco de verdade. Continue firme.",
           url: `/marcos/${marco.id}`,
           tag: "teste",
@@ -36,7 +37,7 @@ export async function POST() {
         tag: "teste",
       };
 
-  const entregues = await enviarPush(uid, payload);
+  const { entregues } = await enviarPush(uid, payload);
   if (entregues === 0) {
     return NextResponse.json(
       { erro: "Nenhum dispositivo recebeu. Ative as notificações neste aparelho primeiro." },
