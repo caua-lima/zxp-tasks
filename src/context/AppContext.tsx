@@ -11,9 +11,11 @@ import {
 } from "react";
 import { v4 as uuid } from "uuid";
 import {
+  AvisosDeMetas,
   Board,
   BoardSettings,
   Grupo,
+  LembreteDeMeta,
   ScheduleBlock,
   Task,
   TaskStatus,
@@ -66,7 +68,9 @@ import {
   ResultadoDoInicio,
 } from "@/lib/task-execution";
 import {
+  AVISOS_DE_METAS_PADRAO,
   aplicarMetasDoBloco,
+  comLembrete,
   NovaMetaInput,
   novaMeta,
   registrarNaMeta,
@@ -180,6 +184,9 @@ interface AppContextValue {
   /** Soma ou subtrai no registro de um dia da meta. */
   registrarMeta: (metaId: string, dia: string, delta: number) => void;
   arquivarMeta: (metaId: string) => void;
+  /** null tira o lembrete */
+  lembrarMeta: (metaId: string, lembrete: LembreteDeMeta | null) => void;
+  mudarAvisosDeMetas: (mudanca: Partial<AvisosDeMetas>) => void;
   /** Metas do ano ("ler 4 livros em 2027"). */
   metasDoAno: MetaDoAno[];
   addMetaDoAno: (input: NovaMetaDoAnoInput) => MetaDoAno;
@@ -1072,6 +1079,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
+  const mudarAvisosDeMetas = useCallback((mudanca: Partial<AvisosDeMetas>) => {
+    setBoard((b) => ({
+      ...b,
+      settings: {
+        ...b.settings,
+        avisosDeMetas: { ...AVISOS_DE_METAS_PADRAO, ...b.settings?.avisosDeMetas, ...mudanca, fuso: Intl.DateTimeFormat().resolvedOptions().timeZone },
+      },
+    }));
+  }, []);
+
+  const lembrarMeta = useCallback(
+    (metaId: string, lembrete: LembreteDeMeta | null) => {
+      setBoard((b) => ({
+        ...b,
+        metas: (b.metas ?? []).map((m) => (m.id === metaId ? comLembrete(m, lembrete) : m)),
+      }));
+      // A hora é a deste aparelho; o servidor precisa saber qual é o fuso dele.
+      if (lembrete) mudarAvisosDeMetas({});
+    },
+    [mudarAvisosDeMetas]
+  );
+
   // ── Metas do ano ───────────────────────────────────────────────────────
   const addMetaDoAno = useCallback((input: NovaMetaDoAnoInput) => {
     const meta = novaMetaDoAno(input, uuid(), new Date().toISOString());
@@ -1085,7 +1114,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ...b,
       metasDoAno: (b.metasDoAno ?? []).map((m) => (m.id === id ? mudarMetaDoAno(m, mudanca, nowIso) : m)),
     }));
-  }, []);
+    if (mudanca.lembrete) mudarAvisosDeMetas({});
+  }, [mudarAvisosDeMetas]);
 
   const somarMetaDoAno = useCallback((id: string, delta: number) => {
     const nowIso = new Date().toISOString();
@@ -1298,6 +1328,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addMeta,
       registrarMeta,
       arquivarMeta,
+      lembrarMeta,
+      mudarAvisosDeMetas,
       addMetaDoAno,
       updateMetaDoAno,
       somarMetaDoAno,
@@ -1362,6 +1394,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addMeta,
       registrarMeta,
       arquivarMeta,
+      lembrarMeta,
+      mudarAvisosDeMetas,
       addMetaDoAno,
       updateMetaDoAno,
       somarMetaDoAno,

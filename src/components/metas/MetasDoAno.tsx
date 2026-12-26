@@ -2,12 +2,13 @@
 
 import { FormEvent, useMemo, useRef, useState } from "react";
 import { useApp } from "@/context/AppContext";
-import { anoPadrao, anosDasMetas, metaConcluida, numeroDaMeta, percentualDaMeta } from "@/lib/metas-do-ano";
+import { anoPadrao, anosDasMetas, metaConcluida, numeroDaMeta, passoQueFalta, percentualDaMeta, ritmoDaMeta } from "@/lib/metas-do-ano";
 import { MetaDoAno } from "@/lib/types";
 import { Modal } from "../shared/Modal";
 import { useToast } from "../shared/Toast";
 import { Icone } from "../ui/Icone";
 import { Menu } from "../ui/Menu";
+import { BotaoDeLembrete, LembreteModal } from "./LembreteModal";
 
 const EXEMPLO = "Ler 4 livros";
 
@@ -18,13 +19,14 @@ const EXEMPLO = "Ler 4 livros";
  * campo ao lado existe pra corrigir quando ele não é a quantidade.
  */
 export function MetasDoAno() {
-  const { metasDoAno, today, addMetaDoAno, somarMetaDoAno, removeMetaDoAno, restoreMetaDoAno } = useApp();
+  const { metasDoAno, today, addMetaDoAno, updateMetaDoAno, somarMetaDoAno, removeMetaDoAno, restoreMetaDoAno } = useApp();
   const { showToast } = useToast();
   const [anoEscolhido, setAnoEscolhido] = useState<number | null>(null);
   const [titulo, setTitulo] = useState("");
   /** `null` = acompanha o número do texto. */
   const [quantidade, setQuantidade] = useState<string | null>(null);
   const [editando, setEditando] = useState<MetaDoAno | null>(null);
+  const [lembrando, setLembrando] = useState<MetaDoAno | null>(null);
   const campo = useRef<HTMLInputElement>(null);
 
   const ano = anoEscolhido ?? anoPadrao(metasDoAno, today);
@@ -139,6 +141,8 @@ export function MetasDoAno() {
               <LinhaDaMeta
                 key={m.id}
                 meta={m}
+                hoje={today}
+                onLembrar={() => setLembrando(m)}
                 onSomar={(delta) => somar(m, delta)}
                 onEditar={() => setEditando(m)}
                 onExcluir={() => excluir(m)}
@@ -148,6 +152,14 @@ export function MetasDoAno() {
         )}
       </section>
 
+      {lembrando && (
+        <LembreteModal
+          nome={lembrando.title}
+          lembrete={lembrando.lembrete}
+          onSalvar={(l) => updateMetaDoAno(lembrando.id, { lembrete: l })}
+          onClose={() => setLembrando(null)}
+        />
+      )}
       {editando && <EditarMeta key={editando.id} meta={editando} onClose={() => setEditando(null)} />}
     </div>
   );
@@ -155,17 +167,22 @@ export function MetasDoAno() {
 
 function LinhaDaMeta({
   meta,
+  hoje,
+  onLembrar,
   onSomar,
   onEditar,
   onExcluir,
 }: {
   meta: MetaDoAno;
+  hoje: string;
+  onLembrar: () => void;
   onSomar: (delta: number) => void;
   onEditar: () => void;
   onExcluir: () => void;
 }) {
   const concluida = metaConcluida(meta);
   const deMarcar = meta.alvo === 1;
+  const ritmo = ritmoDaMeta(meta, hoje);
   return (
     <li className="painel p-4">
       <div className="flex items-start gap-2">
@@ -182,6 +199,12 @@ function LinhaDaMeta({
             ) : (
               `Faltam ${(meta.alvo - meta.feito).toLocaleString("pt-BR")}`.replace(/^Faltam 1$/, "Falta 1")
             )}
+            {ritmo?.atrasada && !deMarcar && (
+              <span className="text-[var(--warning)]">
+                {" "}
+                · no ritmo do ano já seriam {ritmo.esperado.toLocaleString("pt-BR")}. Dá pra chegar com {passoQueFalta(meta, ritmo)}.
+              </span>
+            )}
           </p>
         </div>
         <Menu
@@ -194,15 +217,22 @@ function LinhaDaMeta({
         />
       </div>
       {deMarcar ? (
-        <button
-          type="button"
-          onClick={() => onSomar(concluida ? -meta.feito : 1)}
-          aria-label={`${concluida ? "Desmarcar" : "Marcar como feita"}: ${meta.title}`}
-          className="botao mt-3"
-        >
-          <Icone nome={concluida ? "reabrir" : "concluir"} tamanho={18} />
-          {concluida ? "Desmarcar" : "Marcar como feita"}
-        </button>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onSomar(concluida ? -meta.feito : 1)}
+            aria-label={`${concluida ? "Desmarcar" : "Marcar como feita"}: ${meta.title}`}
+            className="botao"
+          >
+            <Icone nome={concluida ? "reabrir" : "concluir"} tamanho={18} />
+            {concluida ? "Desmarcar" : "Marcar como feita"}
+          </button>
+          {!concluida && (
+            <span className="ml-auto">
+              <BotaoDeLembrete nome={meta.title} lembrete={meta.lembrete} onClick={onLembrar} />
+            </span>
+          )}
+        </div>
       ) : (
         <>
           <div
@@ -218,7 +248,7 @@ function LinhaDaMeta({
               style={{ width: `${percentualDaMeta(meta)}%` }}
             />
           </div>
-          <div className="mt-3 flex items-center gap-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => onSomar(-1)}
@@ -234,6 +264,11 @@ function LinhaDaMeta({
             <button type="button" onClick={() => onSomar(1)} aria-label={`Somar 1 em ${meta.title}`} className="botao botao-icone">
               <Icone nome="adicionar" tamanho={18} />
             </button>
+            {!concluida && (
+              <span className="ml-auto">
+                <BotaoDeLembrete nome={meta.title} lembrete={meta.lembrete} onClick={onLembrar} />
+              </span>
+            )}
           </div>
         </>
       )}

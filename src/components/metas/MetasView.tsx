@@ -3,7 +3,7 @@
 import { FormEvent, useMemo, useState } from "react";
 import { useApp } from "@/context/AppContext";
 import { Meta } from "@/lib/types";
-import { descreverMeta, progressoDaMeta, ultimoDiaDaMeta } from "@/lib/metas";
+import { comUnidade, descreverMeta, progressoDaMeta, ultimoDiaDaMeta } from "@/lib/metas";
 import { anoPadrao } from "@/lib/metas-do-ano";
 import { formatDateShort } from "@/lib/date-utils";
 import { useToast } from "../shared/Toast";
@@ -11,6 +11,8 @@ import { ConfirmDialog } from "../shared/ConfirmDialog";
 import { TrilhaDoDia } from "../altitude/TrilhaDoDia";
 import { Icone } from "../ui/Icone";
 import { Menu } from "../ui/Menu";
+import { AvisosModal } from "./AvisosModal";
+import { BotaoDeLembrete, LembreteModal } from "./LembreteModal";
 import { MetasDoAno } from "./MetasDoAno";
 
 const DURACOES = [7, 21, 30, 66, 90];
@@ -24,7 +26,7 @@ const DURACOES = [7, 21, 30, 66, 90];
  * sequência, e isso se vê de relance numa fileira de pontos.
  */
 function MetasDiarias() {
-  const { metas, tasks, today: hoje, addMeta, registrarMeta, arquivarMeta } = useApp();
+  const { metas, tasks, today: hoje, addMeta, registrarMeta, arquivarMeta, lembrarMeta } = useApp();
   const { showToast } = useToast();
   const [titulo, setTitulo] = useState("");
   const [alvo, setAlvo] = useState("2");
@@ -33,6 +35,7 @@ function MetasDiarias() {
   const [inicio, setInicio] = useState(hoje);
   const [abrirForm, setAbrirForm] = useState(false);
   const [arquivando, setArquivando] = useState<Meta | null>(null);
+  const [lembrando, setLembrando] = useState<Meta | null>(null);
 
   const ativas = useMemo(() => metas.filter((m) => !m.archivedAt), [metas]);
   const criando = abrirForm || ativas.length === 0;
@@ -131,11 +134,20 @@ function MetasDiarias() {
             hoje={hoje}
             tarefasLigadas={tasks.filter((t) => !t.deletedAt && (t.metaIds ?? []).includes(m.id)).length}
             onRegistrar={(delta) => registrarMeta(m.id, hoje, delta)}
+            onLembrar={() => setLembrando(m)}
             onArquivar={() => setArquivando(m)}
           />
         ))}
       </ul>
 
+      {lembrando && (
+        <LembreteModal
+          nome={descreverMeta(lembrando)}
+          lembrete={lembrando.lembrete}
+          onSalvar={(l) => lembrarMeta(lembrando.id, l)}
+          onClose={() => setLembrando(null)}
+        />
+      )}
       {arquivando && (
         <ConfirmDialog
           title="Arquivar meta"
@@ -180,9 +192,16 @@ export function MetasView() {
     ["ano", `Metas ${anoPadrao(metasDoAno, today)}`],
     ["dia", "Todo dia"],
   ];
+  const [avisos, setAvisos] = useState(false);
   return (
     <div className="mx-auto max-w-[1200px] space-y-4 p-4">
-      <h1 className="titulo-tela px-1 pt-1 text-[var(--foreground)]">Metas</h1>
+      <header className="flex items-center justify-between gap-3 px-1 pt-1">
+        <h1 className="titulo-tela text-[var(--foreground)]">Metas</h1>
+        <button type="button" onClick={() => setAvisos(true)} className="botao">
+          <Icone nome="aviso" tamanho={18} />
+          Avisos
+        </button>
+      </header>
       <div role="group" aria-label="Tipo de meta" className="flex gap-2">
         {abas.map(([id, rotulo]) => (
           <button key={id} type="button" onClick={() => abrir(id)} aria-pressed={aba === id} className="botao">
@@ -191,6 +210,7 @@ export function MetasView() {
         ))}
       </div>
       {aba === "ano" ? <MetasDoAno /> : <MetasDiarias />}
+      {avisos && <AvisosModal onClose={() => setAvisos(false)} />}
     </div>
   );
 }
@@ -200,12 +220,14 @@ function CartaoDaMeta({
   hoje,
   tarefasLigadas,
   onRegistrar,
+  onLembrar,
   onArquivar,
 }: {
   meta: Meta;
   hoje: string;
   tarefasLigadas: number;
   onRegistrar: (delta: number) => void;
+  onLembrar: () => void;
   onArquivar: () => void;
 }) {
   const p = useMemo(() => progressoDaMeta(meta, hoje), [meta, hoje]);
@@ -242,7 +264,7 @@ function CartaoDaMeta({
                 <span className="text-[var(--success)]">Dia batido</span>
               ) : (
                 <span className="text-[var(--foreground)]">
-                  {faltaHoje === 1 ? "Falta" : "Faltam"} {faltaHoje} {meta.unit}
+                  {faltaHoje === 1 ? "Falta" : "Faltam"} {comUnidade(faltaHoje, meta.unit)}
                 </span>
               )}
             </p>
@@ -268,6 +290,9 @@ function CartaoDaMeta({
               <button type="button" onClick={() => onRegistrar(1)} aria-label={`Somar 1 em ${meta.unit}`} className="botao botao-icone">
                 <Icone nome="adicionar" tamanho={18} />
               </button>
+              <span className="ml-auto">
+                <BotaoDeLembrete nome={meta.title} lembrete={meta.lembrete} onClick={onLembrar} />
+              </span>
             </div>
           </div>
         ) : (

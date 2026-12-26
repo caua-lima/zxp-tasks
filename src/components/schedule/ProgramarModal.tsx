@@ -9,26 +9,16 @@ import {
   problemaDaProgramacao,
 } from "@/lib/programacao";
 import { ANTECEDENCIA_MIN } from "@/lib/despertador";
-import { EstadoNotificacao, pedirPermissao, permissaoAtual } from "@/lib/notifications";
-import { registrarAparelho } from "@/lib/push";
 import { duracaoPorExtenso } from "@/lib/cronograma";
 import { todayISO } from "@/lib/date-utils";
 import { MINUTE_MS } from "@/lib/schedule";
 import { topicKind } from "@/lib/wishlist";
+import { DiasDaSemana } from "../shared/DiasDaSemana";
 import { Modal } from "../shared/Modal";
+import { AlertaDePermissao, usePermissaoDeAvisos } from "../shared/PermissaoDeAvisos";
 import { useToast } from "../shared/Toast";
 import { Icone } from "../ui/Icone";
 import { Menu } from "../ui/Menu";
-
-const DIAS = [
-  { d: 0, curto: "D", nome: "Domingo" },
-  { d: 1, curto: "S", nome: "Segunda" },
-  { d: 2, curto: "T", nome: "Terça" },
-  { d: 3, curto: "Q", nome: "Quarta" },
-  { d: 4, curto: "Q", nome: "Quinta" },
-  { d: 5, curto: "S", nome: "Sexta" },
-  { d: 6, curto: "S", nome: "Sábado" },
-];
 
 /**
  * Cria e gerencia blocos que se repetem sozinhos, como o expediente do
@@ -55,18 +45,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
   const [endTime, setEndTime] = useState("18:00");
   const [autoStart, setAutoStart] = useState(true);
   const [alarme, setAlarme] = useState(false);
-  const [permissao, setPermissao] = useState<EstadoNotificacao>(() => permissaoAtual());
-
-  /**
-   * Ligar o despertador é o momento de pedir a permissão de notificação e
-   * inscrever este aparelho no push: o pedido só é aceito num gesto da
-   * pessoa, e sem a inscrição o servidor não tem pra onde mandar o aviso.
-   */
-  async function garantirAvisos() {
-    const resultado = permissaoAtual() === "default" ? await pedirPermissao() : permissaoAtual();
-    setPermissao(resultado);
-    if (resultado === "granted") void registrarAparelho();
-  }
+  const { permissao, garantirAvisos } = usePermissaoDeAvisos();
   const [erro, setErro] = useState("");
 
   const projetos = useMemo(
@@ -158,28 +137,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
         {repete ? (
         <div>
           <p className="rotulo">Dias</p>
-          <div className="flex gap-1.5">
-            {DIAS.map(({ d, curto, nome }) => {
-              const marcado = weekdays.includes(d);
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  aria-pressed={marcado}
-                  aria-label={nome}
-                  title={nome}
-                  onClick={() =>
-                    setWeekdays((atuais) =>
-                      marcado ? atuais.filter((x) => x !== d) : [...atuais, d]
-                    )
-                  }
-                  className="botao flex-1 px-0"
-                >
-                  {curto}
-                </button>
-              );
-            })}
-          </div>
+          <DiasDaSemana valor={weekdays} aoMudar={setWeekdays} />
         </div>
         ) : (
           <div>
@@ -284,15 +242,7 @@ export function ProgramarModal({ onClose }: { onClose: () => void }) {
           </span>
         </label>
 
-        {alarme && permissao !== "granted" && (
-          <p role="alert" className="rounded-xl border border-[var(--warning)] p-3 text-xs text-[var(--foreground)]">
-            {permissao === "denied"
-              ? "As notificações estão bloqueadas neste aparelho. O despertador só toca aqui depois que você liberar nos ajustes."
-              : permissao === "indisponivel"
-                ? "Este navegador não mostra notificações. No iPhone, abra o app pelo ícone da tela de início."
-                : "Permita as notificações pra o despertador conseguir avisar."}
-          </p>
-        )}
+        {alarme && <AlertaDePermissao permissao={permissao} aoPermitir={() => void garantirAvisos()} />}
 
         {erro && (
           <p role="alert" className="text-xs text-[var(--danger)]">
