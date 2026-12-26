@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/mark/lib/db";
 import { usuarioId } from "@/mark/lib/auth";
-import { iconePara } from "@/mark/lib/deteccao";
+import { iconePara, simboloValido } from "@/mark/lib/deteccao";
 
 export const runtime = "nodejs";
 
 const Nova = z.object({
   titulo: z.string().trim().min(2, "Dê um nome à contagem").max(80),
   descricao: z.string().max(500).optional(),
+  /** só da lista do app; null volta ao automático */
+  emoji: z.string().refine(simboloValido, "Símbolo fora da lista").nullable().optional(),
   /** ISO com fuso, ex.: 2026-11-13T09:00:00-03:00 */
   alvo: z.string().datetime({ offset: true }),
   avisoDiario: z.boolean().optional(),
@@ -52,8 +54,8 @@ export async function POST(req: Request) {
     data: {
       userId: uid,
       titulo: dados.data.titulo,
-      // O ícone sai do título; a pessoa não escolhe de uma lista.
-      emoji: iconePara(dados.data.titulo, descricao),
+      // Sem escolha da pessoa, o símbolo sai do título.
+      emoji: dados.data.emoji ?? iconePara(dados.data.titulo, descricao),
       descricao,
       alvo: new Date(dados.data.alvo),
       avisoDiario: dados.data.avisoDiario ?? true,

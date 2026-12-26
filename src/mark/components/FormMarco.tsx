@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Area, Aviso, Botao, Campo, Secao } from "@/mark/components/ui";
 import { PRESETS, preset as achar } from "@/mark/lib/habitos";
-import { detectarHabito } from "@/mark/lib/deteccao";
+import { detectarHabito, simboloDoHabito } from "@/mark/lib/deteccao";
+import { CampoComSimbolo } from "@/mark/components/CampoComSimbolo";
 import { TEMAS } from "@/mark/lib/conhecimento/catalogo";
 import { normalizar, reconhecer } from "@/mark/lib/conhecimento/indice";
 
@@ -38,6 +39,8 @@ export function FormMarco() {
   const presetId = forcado ?? detectado.preset;
   const p = useMemo(() => achar(presetId), [presetId]);
   const mostrarDeteccao = titulo.trim().length >= 3;
+  /** null = o app escolhe pelo que está escrito */
+  const [simbolo, setSimbolo] = useState<string | null>(null);
   // Remédio é uma categoria como as outras, mas em vez de "tempo sem" ele conta os dias do tratamento
   // e deixa marcar "tomei" ou "esqueci". Reconhece pelo nome do remédio (inclusive com erro de digitação)
   // ou pelas palavras "remédio", "medicamento", "tratamento".
@@ -49,6 +52,8 @@ export function FormMarco() {
     return ["remedio", "medicamento", "tratamento", "comprimido", "antidepressivo"].some((w) => n.includes(` ${w} `));
   }, [titulo]);
   const ehRemedio = forcado === "remedio" || (forcado === null && remedioDetectado);
+
+  const automatico = !mostrarDeteccao ? "✍️" : ehRemedio ? "💊" : simboloDoHabito(titulo, presetId);
 
   /** Remédio vira um acompanhamento de tratamento; nome ambíguo pergunta antes de salvar. */
   async function salvarRemedio(confirmouSugestao: boolean) {
@@ -103,6 +108,7 @@ export function FormMarco() {
         body: JSON.stringify({
           titulo: titulo.trim(),
           preset: presetId,
+          emoji: simbolo ?? undefined,
           porque: porque.trim() || undefined,
           cicloInicio: dataInicio.toISOString(),
           unidadesPorDia: unidades ? Number(unidades.replace(",", ".")) : null,
@@ -126,11 +132,7 @@ export function FormMarco() {
   return (
     <form onSubmit={enviar} className="space-y-6">
       <div>
-        <div className="flex items-end gap-3">
-          <div className="flex size-14 shrink-0 items-center justify-center rounded-2xl border border-borda bg-white/[0.03] text-2xl">
-            {mostrarDeteccao ? (ehRemedio ? "💊" : p.emoji) : "✍️"}
-          </div>
-          <div className="min-w-0 flex-1">
+        <CampoComSimbolo simbolo={simbolo ?? automatico} automatico={automatico} aoEscolher={setSimbolo}>
             <Campo
               rotulo={ehRemedio ? "Qual é o remédio?" : "O que você quer largar?"}
               value={titulo}
@@ -143,8 +145,7 @@ export function FormMarco() {
               autoFocus
               required
             />
-          </div>
-        </div>
+        </CampoComSimbolo>
 
         {mostrarDeteccao && (
           <div className="surge mt-2.5 rounded-2xl border border-borda bg-white/[0.03] px-4 py-3">

@@ -16,7 +16,8 @@ import {
 } from "@/mark/components/ui";
 import { RegressivaHeroi } from "@/mark/components/Cronometro";
 import { dataLonga } from "@/mark/lib/formato";
-import { iconePara } from "@/mark/lib/deteccao";
+import { iconePara, simboloNaEdicao } from "@/mark/lib/deteccao";
+import { CampoComSimbolo } from "@/mark/components/CampoComSimbolo";
 import { DIA } from "@/mark/lib/habitos";
 import { estadoRegressiva } from "@/mark/lib/datas";
 import { Icone as Traco } from "@/components/ui/Icone";
@@ -378,8 +379,10 @@ function FormEditarContagem({
   const [erro, setErro] = useState("");
   const [ocupado, setOcupado] = useState(false);
 
-  // Mesmo comportamento do cadastro: o ícone acompanha o que se escreve.
-  const icone = useMemo(() => iconePara(titulo, descricao), [titulo, descricao]);
+  // Mesmo comportamento do cadastro: o símbolo acompanha o que se escreve.
+  const automatico = useMemo(() => iconePara(titulo, descricao), [titulo, descricao]);
+  /** undefined = não mexeu; null = voltou ao automático */
+  const [simbolo, setSimbolo] = useState<string | null | undefined>(undefined);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -401,6 +404,8 @@ function FormEditarContagem({
     if (alvo.getTime() !== new Date(contagem.alvo).getTime()) {
       patch.alvo = alvo.toISOString();
     }
+
+    if (simbolo !== undefined) patch.emoji = simbolo;
 
     if (Object.keys(patch).length === 0) {
       aoSalvar();
@@ -430,20 +435,13 @@ function FormEditarContagem({
     <form onSubmit={enviar} className="space-y-3.5">
       <Secao titulo="Editar contagem" className="mb-0" />
 
-      <div className="flex items-end gap-3">
-        <div className="flex size-[52px] shrink-0 items-center justify-center rounded-2xl border border-borda bg-white/[0.03] text-2xl">
-          {icone}
-        </div>
-        <div className="min-w-0 flex-1">
-          <Campo
-            rotulo="O que é?"
-            value={titulo}
-            onChange={(e) => setTitulo(e.target.value)}
-            maxLength={80}
-            required
-          />
-        </div>
-      </div>
+      <CampoComSimbolo
+        simbolo={simboloNaEdicao(simbolo, contagem.emoji, { antes: iconePara(contagem.titulo, contagem.descricao), agora: automatico })}
+        automatico={automatico}
+        aoEscolher={setSimbolo}
+      >
+        <Campo rotulo="O que é?" value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={80} required />
+      </CampoComSimbolo>
 
       <div className="grid grid-cols-[1fr_auto] gap-2.5">
         <Campo
@@ -484,9 +482,10 @@ function FormContagem({ aoSalvar }: { aoSalvar: () => void }) {
   const [ocupado, setOcupado] = useState(false);
 
   const hoje = new Date().toISOString().slice(0, 10);
-  // O ícone aparece ao vivo enquanto se escreve — o sistema escolhe, mas a
-  // pessoa vê a escolha acontecendo em vez de receber um emoji do nada.
-  const icone = useMemo(() => iconePara(titulo, descricao), [titulo, descricao]);
+  // O símbolo aparece ao vivo enquanto se escreve — o sistema escolhe, a
+  // pessoa vê a escolha acontecendo e pode trocar.
+  const automatico = useMemo(() => iconePara(titulo, descricao), [titulo, descricao]);
+  const [simbolo, setSimbolo] = useState<string | null>(null);
 
   const faltam = useMemo(() => {
     if (!data) return null;
@@ -516,6 +515,7 @@ function FormContagem({ aoSalvar }: { aoSalvar: () => void }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           titulo: titulo.trim(),
+          emoji: simbolo ?? undefined,
           descricao: descricao.trim() || undefined,
           alvo: alvo.toISOString(),
           avisoDiario: diario,
@@ -538,24 +538,16 @@ function FormContagem({ aoSalvar }: { aoSalvar: () => void }) {
     <form onSubmit={enviar} className="cartao surge mb-5 space-y-4 p-5">
       <Secao titulo="Nova contagem" className="mb-0" />
 
-      <div className="flex items-end gap-3">
-        <div
-          className="flex size-[52px] shrink-0 items-center justify-center rounded-2xl border border-borda bg-white/[0.03] text-2xl"
-          title="Escolhido pelo título"
-        >
-          {icone}
-        </div>
-        <div className="min-w-0 flex-1">
-          <Campo
-            rotulo="O que é?"
-            value={titulo}
-            onChange={(e) => setTitulo(e.target.value)}
-            placeholder="Viagem pro Rio de Janeiro"
-            maxLength={80}
-            required
-          />
-        </div>
-      </div>
+      <CampoComSimbolo simbolo={simbolo ?? automatico} automatico={automatico} aoEscolher={setSimbolo}>
+        <Campo
+          rotulo="O que é?"
+          value={titulo}
+          onChange={(e) => setTitulo(e.target.value)}
+          placeholder="Viagem pro Rio de Janeiro"
+          maxLength={80}
+          required
+        />
+      </CampoComSimbolo>
 
       <div className="grid grid-cols-[1fr_auto] gap-2.5">
         <Campo

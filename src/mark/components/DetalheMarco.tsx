@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Area, Aviso, Botao, BotaoEditar, Campo, Secao } from "@/mark/components/ui";
+import { CampoComSimbolo } from "@/mark/components/CampoComSimbolo";
+import { simboloDoHabito, simboloNaEdicao } from "@/mark/lib/deteccao";
 import { Cronometro } from "@/mark/components/Cronometro";
 import { Trilha } from "@/mark/components/Trilha";
 import { Celebracao } from "@/mark/components/Celebracao";
@@ -437,6 +439,9 @@ function PainelAjustes({
   };
 
   const [titulo, setTitulo] = useState(marco.titulo);
+  /** undefined = não mexeu; null = voltou ao automático */
+  const [simbolo, setSimbolo] = useState<string | null | undefined>(undefined);
+  const automatico = simboloDoHabito(titulo, marco.preset);
   const [porque, setPorque] = useState(marco.porque ?? "");
   const [inicio, setInicio] = useState(local(marco.cicloInicio));
   const [unidades, setUnidades] = useState(marco.unidadesPorDia?.toString() ?? "");
@@ -462,6 +467,7 @@ function PainelAjustes({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           titulo: titulo.trim(),
+          emoji: simbolo,
           porque: porque.trim() || null,
           ...(dataMudou ? { cicloInicio: d.toISOString() } : {}),
           unidadesPorDia: unidades ? Number(unidades.replace(",", ".")) : null,
@@ -488,12 +494,13 @@ function PainelAjustes({
     <section id="painel-edicao" className="cartao surge mt-3.5 scroll-mt-4 space-y-3.5 p-5">
       <Secao titulo="Editar marco" className="mb-0" />
 
-      <Campo
-        rotulo="Nome"
-        value={titulo}
-        onChange={(e) => setTitulo(e.target.value)}
-        maxLength={80}
-      />
+      <CampoComSimbolo
+        simbolo={simboloNaEdicao(simbolo, marco.emoji, { antes: simboloDoHabito(marco.titulo, marco.preset), agora: automatico })}
+        automatico={automatico}
+        aoEscolher={setSimbolo}
+      >
+        <Campo rotulo="Nome" value={titulo} onChange={(e) => setTitulo(e.target.value)} maxLength={80} />
+      </CampoComSimbolo>
       <Campo
         rotulo="Início da sequência atual"
         type="datetime-local"

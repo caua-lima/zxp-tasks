@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/mark/lib/db";
 import { usuarioId } from "@/mark/lib/auth";
-import { PRESETS, preset } from "@/mark/lib/habitos";
+import { PRESETS } from "@/mark/lib/habitos";
+import { simboloDoHabito, simboloValido } from "@/mark/lib/deteccao";
 import { iniciarHabito } from "@/mark/lib/servicos/habitos";
 
 export const runtime = "nodejs";
@@ -10,6 +11,8 @@ export const runtime = "nodejs";
 const Novo = z.object({
   titulo: z.string().trim().min(2, "Dê um nome ao marco").max(80),
   preset: z.string().default("personalizado"),
+  /** só da lista do app; null volta ao automático */
+  emoji: z.string().refine(simboloValido, "Símbolo fora da lista").nullable().optional(),
   porque: z.string().max(2000).optional(),
   /** ISO. Se ausente, começa agora. */
   cicloInicio: z.string().datetime().optional(),
@@ -52,7 +55,6 @@ export async function POST(req: Request) {
   const presetId = PRESETS.some((p) => p.id === dados.data.preset)
     ? dados.data.preset
     : "personalizado";
-  const p = preset(presetId);
 
   const agora = new Date();
   const inicio = dados.data.cicloInicio ? new Date(dados.data.cicloInicio) : agora;
@@ -65,9 +67,8 @@ export async function POST(req: Request) {
       userId: uid,
       titulo: dados.data.titulo,
       preset: presetId,
-      // O ícone segue o tipo do hábito, decidido pelo servidor — o cliente
-      // não manda emoji, então não tem como chegar corrompido ou fora do padrão.
-      emoji: p.emoji,
+      // Sem escolha da pessoa, o símbolo sai do que ela escreveu.
+      emoji: dados.data.emoji ?? simboloDoHabito(dados.data.titulo, presetId),
       porque: dados.data.porque?.trim() || null,
       inicio,
       cicloInicio: inicio,

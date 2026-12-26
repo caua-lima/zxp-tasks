@@ -1,5 +1,6 @@
 "use client";
 
+import { SIMBOLO_PADRAO_CONTAGEM, iconePara } from "@/mark/lib/deteccao";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -302,7 +303,8 @@ export function FormAcompanhamento({
   const editando = !!inicial;
   const [titulo, setTitulo] = useState(inicial?.titulo ?? "");
   const [cat, setCat] = useState(inicial?.categoria ?? "pessoal");
-  const [emoji, setEmoji] = useState(inicial?.emoji ?? categoria("pessoal").emoji);
+  /** null = ninguém escolheu ainda: sai do título, ou da categoria se ele não disser nada */
+  const [escolhido, setEscolhido] = useState<string | null>(inicial?.emoji ?? null);
   const [tom, setTom] = useState<Tom>((inicial?.tom as Tom) ?? "magenta");
   const [data, setData] = useState(inicial?.inicioTexto.slice(0, 10) ?? "");
   const [hora, setHora] = useState(editando ? (inicial?.inicioTexto.slice(11, 16) ?? "") : "");
@@ -311,13 +313,17 @@ export function FormAcompanhamento({
   const [ocupado, setOcupado] = useState(false);
 
   const def = categoria(cat);
+  const doTitulo = iconePara(titulo);
+  const reconhecido = doTitulo !== SIMBOLO_PADRAO_CONTAGEM ? doTitulo : null;
+  const emoji = escolhido ?? reconhecido ?? def.emoji;
+  const opcoes = [...new Set([...(reconhecido ? [reconhecido] : []), emoji, ...def.emojis])];
   const hoje = new Date().toISOString().slice(0, 10);
 
   function escolherCategoria(id: string) {
     setCat(id);
     // Trocar de categoria troca o ícone sugerido, mas só se a pessoa ainda não
     // escolheu um diferente dos sugeridos da categoria antiga.
-    if (categoria(cat).emojis.includes(emoji)) setEmoji(categoria(id).emoji);
+    if (escolhido && categoria(cat).emojis.includes(escolhido)) setEscolhido(null);
   }
 
   async function enviar(e: React.FormEvent) {
@@ -391,9 +397,9 @@ export function FormAcompanhamento({
       <Opcoes
         rotulo="Ícone"
         valor={emoji}
-        aoMudar={setEmoji}
+        aoMudar={setEscolhido}
         colunas="grid-cols-6"
-        itens={def.emojis.map((e) => ({ id: e, nome: `Ícone ${e}`, conteudo: <span className="text-[22px]">{e}</span> }))}
+        itens={opcoes.map((e) => ({ id: e, nome: `Ícone ${e}`, conteudo: <span className="text-[22px]">{e}</span> }))}
       />
 
       <Opcoes
