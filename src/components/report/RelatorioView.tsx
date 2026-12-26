@@ -137,7 +137,7 @@ export function RelatorioView() {
             value={projeto ?? ""}
             onChange={(e) => setFiltro(e.target.value || null)}
             aria-label="Filtrar por projeto"
-            className="campo campo-menor max-w-full"
+            className="campo campo-menor max-w-72"
           >
             <option value="">Todos os projetos</option>
             {projetos.map((t) => (

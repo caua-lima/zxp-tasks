@@ -21,12 +21,14 @@ const nomeDoDia = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
 
 function comparar(nota: number, anterior: { dia: string; nota: number }, dia: string, emCurso: boolean): string {
-  const quando = anterior.dia === addDaysISO(dia, -1) ? (emCurso ? "ontem" : "o dia anterior") : nomeDoDia(anterior.dia);
+  const vespera = anterior.dia === addDaysISO(dia, -1);
+  const quando = vespera ? (emCurso ? "ontem" : "o dia anterior") : nomeDoDia(anterior.dia);
+  const aQuando = vespera && !emCurso ? "ao dia anterior" : `a ${quando}`;
   // O dia ainda corre: dizer "-60" às dez da manhã cobraria o que nem era hora de ter.
   if (emCurso && nota < anterior.nota) return `${quando[0].toUpperCase()}${quando.slice(1)} fechou em ${anterior.nota}.`;
   const d = nota - anterior.nota;
-  if (d === 0) return `Igual a ${quando}.`;
-  return `${d > 0 ? "+" : "−"}${Math.abs(d)} em relação a ${quando}.`;
+  if (d === 0) return `Igual ${aQuando}.`;
+  return `${d > 0 ? "+" : "−"}${Math.abs(d)} em relação ${aQuando}.`;
 }
 
 function situacao(b: ScheduleBlock, emCurso: boolean): string {
@@ -98,9 +100,10 @@ export function DesempenhoDoDia({
                 </span>
                 <span className="text-[15px] text-[var(--muted)]">de 100</span>
               </p>
-              {/* De manhã todo dia é "difícil": o nome só sai antes da hora se for bom. */}
+              {/* De manhã todo dia é "difícil": o nome só sai antes da hora se for bom.
+                  Com filtro ele também não cabe: a nota é do projeto, não do dia. */}
               <p className="mt-2 text-lg font-semibold text-[var(--foreground)]">
-                {emCurso && nota < 80 ? "Até agora" : nomeDaNota(nota)}
+                {!comMetas ? "Só neste projeto" : emCurso && nota < 80 ? "Até agora" : nomeDaNota(nota)}
               </p>
               {anterior && <p className="mt-0.5 text-sm tabular-nums text-[var(--muted)]">{comparar(nota, anterior, dia, emCurso)}</p>}
             </>
@@ -124,7 +127,7 @@ export function DesempenhoDoDia({
               ))}
             </ul>
             <details className="mt-3 text-sm text-[var(--muted)]">
-              <summary className="flex min-h-9 cursor-pointer items-center">Como a nota é feita</summary>
+              <summary className="cursor-pointer py-2 marker:text-[var(--muted)] hover:text-[var(--foreground)]">Como a nota é feita</summary>
               <p>
                 O tempo planejado vale metade da nota; os blocos e as metas, um quarto cada. Se o dia não teve uma dessas partes, as outras
                 dividem o peso dela. Terminar um bloco antes do previsto conta como cumprido inteiro, e bloco sem tempo definido fica fora do
