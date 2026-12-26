@@ -16,6 +16,7 @@ export function descreverLembrete({ hora, dias }: LembreteDeMeta): string {
   if (d.length === 7) return `${hora}, todo dia`;
   if (d.join() === "1,2,3,4,5") return `${hora}, seg a sex`;
   if (d.join() === "0,6") return `${hora}, sáb e dom`;
+  if (d.length === 6) return `${hora}, todo dia menos ${NOMES[TODOS_OS_DIAS.find((x) => !d.includes(x))!]}`;
   const nomes = d.map((x) => NOMES[x]);
   return `${hora}, ${nomes.length > 1 ? `${nomes.slice(0, -1).join(", ")} e ${nomes.at(-1)}` : nomes[0]}`;
 }

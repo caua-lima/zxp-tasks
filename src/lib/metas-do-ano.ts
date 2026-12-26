@@ -115,6 +115,8 @@ export function ritmoDaMeta(m: MetaDoAno, hoje: string): Ritmo | null {
 export function passoQueFalta(m: MetaDoAno, r: Ritmo): string {
   const falta = m.alvo - m.feito;
   if (m.alvo === 1 || falta <= 0) return "";
+  // No fim do ano, "45 por mês" seria só uma conta: o que resta é menos de um mês.
+  if (r.diasRestantes < 30) return `${falta.toLocaleString("pt-BR")} em ${r.diasRestantes} ${r.diasRestantes === 1 ? "dia" : "dias"}`;
   const porMes = falta / (r.diasRestantes / 30);
   if (porMes >= 1) return `${Math.ceil(porMes).toLocaleString("pt-BR")} por mês`;
   const semanas = Math.max(1, Math.floor(r.diasRestantes / 7 / falta));

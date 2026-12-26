@@ -122,7 +122,8 @@ describe("meta ficando para trás", () => {
     assert.equal(ritmoDaMeta(doAno("c"), "2026-12-30"), null, "o ano dela não começou");
   });
 
-  test("o passo fala em mês, semana ou semanas", () => {
+  test("o passo fala em mês, semana ou semanas, e no fim do ano no que resta", () => {
+    assert.equal(passoQueFalta(doAno("a", { alvo: 12, feito: 3 }), { esperado: 11, atrasada: true, diasRestantes: 6 }), "9 em 6 dias");
     const m = doAno("a", { alvo: 24 });
     assert.equal(passoQueFalta(m, { esperado: 0, atrasada: true, diasRestantes: 360 }), "2 por mês");
     assert.equal(passoQueFalta(doAno("a", { alvo: 4 }), { esperado: 0, atrasada: true, diasRestantes: 180 }), "1 a cada 6 semanas");
