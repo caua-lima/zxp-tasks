@@ -29,6 +29,7 @@ import { FaixaDoDia } from "./FaixaDoDia";
 import { LinhaDoBloco } from "./LinhaDoBloco";
 import { ModoFoco, useModoFoco } from "./ModoFoco";
 import { NovoBloco } from "./NovoBloco";
+import { ParaConcluir } from "./ParaConcluir";
 import { ProgramarModal } from "./ProgramarModal";
 
 const diaCurto = (dia: string) =>
@@ -174,6 +175,17 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
   const podeCopiar = blocos.length === 0 && schedule.some((b) => b.date === ontem);
   const esperas = [...fila.emEspera, ...deOutrosDias];
   const historico = historicoInteiro ? fila.historico : fila.historico.slice(0, HISTORICO_A_VISTA);
+  // No alto, menos quando há cronômetro correndo: o relógio não pode sair da vista.
+  const relogioNoAlto = (!!destaque && isRunning(destaque)) || fila.tambemCorrendo.length > 0;
+  const paraConcluir = (
+    <ParaConcluir
+      key={date}
+      date={date}
+      blocosNaTela={[...naTela, ...deOutrosDias]}
+      aoIniciar={acompanhar}
+      onVerNoQuadro={onVerNoQuadro}
+    />
+  );
   const temFila = fila.proximos.length + esperas.length + fila.historico.length > 0;
 
   return (
@@ -210,6 +222,7 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
               </button>
             </div>
           )}
+          {!relogioNoAlto && paraConcluir}
           {destaque && (
             <BlocoEmDestaque
               ref={secaoDoDestaque}
@@ -231,6 +244,7 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
               </ul>
             </section>
           )}
+          {relogioNoAlto && paraConcluir}
           {blocos.length === 0 && (naTela.length === 0 || podeCopiar) && (
             <div className="painel p-5">
               <h2 className="titulo-secao text-[var(--foreground)]">
