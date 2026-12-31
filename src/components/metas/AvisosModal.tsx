@@ -5,7 +5,7 @@ import { AVISOS_DE_METAS_PADRAO } from "@/lib/metas";
 import { Modal } from "../shared/Modal";
 import { AlertaDePermissao, usePermissaoDeAvisos } from "../shared/PermissaoDeAvisos";
 
-/** Os avisos que falam de todas as metas. O horário de cada uma fica nela. */
+/** Os avisos das tarefas do dia e das metas em conjunto. O horário de cada meta fica nela. */
 export function AvisosModal({ onClose }: { onClose: () => void }) {
   const { settings, mudarAvisosDeMetas } = useApp();
   const { permissao, garantirAvisos } = usePermissaoDeAvisos();
@@ -13,10 +13,21 @@ export function AvisosModal({ onClose }: { onClose: () => void }) {
 
   const opcoes = [
     {
+      id: "tarefas",
+      hora: avisos.tarefas,
+      ligado: avisos.tarefas !== null,
+      titulo: "Tarefas para concluir hoje",
+      dica: "De manhã, com as atrasadas. Se não houver nenhuma, não toca.",
+      mudar: (v: boolean) => mudarAvisosDeMetas({ tarefas: v ? AVISOS_DE_METAS_PADRAO.tarefas : null }),
+      mudarHora: (h: string) => mudarAvisosDeMetas({ tarefas: h }),
+    },
+    {
       id: "faltam",
+      hora: avisos.faltam,
       ligado: avisos.faltam !== null,
-      titulo: "O que falta hoje",
-      dica: "À noite, só se alguma meta do dia ainda não foi batida.",
+      titulo: "O que ainda falta hoje",
+      dica: "À noite, as tarefas e metas do dia que faltam. Com tudo feito, não toca.",
+      mudarHora: (h: string) => mudarAvisosDeMetas({ faltam: h }),
       mudar: (v: boolean) => mudarAvisosDeMetas({ faltam: v ? AVISOS_DE_METAS_PADRAO.faltam : null }),
     },
     {
@@ -37,7 +48,7 @@ export function AvisosModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title="Avisos das metas"
+      title="Avisos"
       onClose={onClose}
       footer={
         <div className="flex justify-end">
@@ -67,16 +78,16 @@ export function AvisosModal({ onClose }: { onClose: () => void }) {
                   <span className="mt-0.5 block text-sm text-[var(--muted)]">{o.dica}</span>
                 </span>
               </label>
-              {o.id === "faltam" && avisos.faltam !== null && (
+              {o.hora && (
                 <div className="mt-2 ml-8 max-w-40">
-                  <label htmlFor="avisos-hora" className="rotulo">
+                  <label htmlFor={`avisos-hora-${o.id}`} className="rotulo">
                     Que horas
                   </label>
                   <input
-                    id="avisos-hora"
+                    id={`avisos-hora-${o.id}`}
                     type="time"
-                    value={avisos.faltam}
-                    onChange={(e) => e.target.value && mudarAvisosDeMetas({ faltam: e.target.value })}
+                    value={o.hora}
+                    onChange={(e) => e.target.value && o.mudarHora?.(e.target.value)}
                     className="campo tabular-nums"
                   />
                 </div>

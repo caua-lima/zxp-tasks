@@ -323,9 +323,11 @@ export interface LembreteDeMeta {
   dias: number[];
 }
 
-/** Avisos que falam das metas em conjunto. Ausente = todos ligados. */
+/** Avisos que falam das metas e das tarefas do dia em conjunto. Ausente = todos ligados. */
 export interface AvisosDeMetas {
-  /** À noite, o que ainda falta hoje: "HH:MM", ou null se desligado. */
+  /** De manhã, as tarefas a concluir no dia: "HH:MM", ou null se desligado. */
+  tarefas: string | null;
+  /** À noite, as metas e tarefas que ainda faltam hoje: "HH:MM", ou null. */
   faltam: string | null;
   /** Resumo das metas do ano, domingo às 19h. */
   semana: boolean;

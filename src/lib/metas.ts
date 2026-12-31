@@ -10,7 +10,7 @@ import { addDaysISO } from "./date-utils";
  */
 
 /** Quem nunca mexeu nos avisos recebe todos; cada um se desliga em Metas. */
-export const AVISOS_DE_METAS_PADRAO: AvisosDeMetas = { faltam: "21:00", semana: true, atraso: true };
+export const AVISOS_DE_METAS_PADRAO: AvisosDeMetas = { tarefas: "08:00", faltam: "21:00", semana: true, atraso: true };
 
 export const TODOS_OS_DIAS = [0, 1, 2, 3, 4, 5, 6];
 

@@ -408,9 +408,11 @@ function migrateAvisosDeMetas(raw: unknown): { avisosDeMetas?: AvisosDeMetas } {
   if (!raw || typeof raw !== "object") return {};
   const r = raw as Record<string, unknown>;
   const fuso = asString(r.fuso);
+  const hora = (v: unknown, padrao: string | null) => (v === null ? null : typeof v === "string" && horarioValido(v) ? v : padrao);
   return {
     avisosDeMetas: {
-      faltam: r.faltam === null ? null : typeof r.faltam === "string" && horarioValido(r.faltam) ? r.faltam : AVISOS_DE_METAS_PADRAO.faltam,
+      tarefas: hora(r.tarefas, AVISOS_DE_METAS_PADRAO.tarefas),
+      faltam: hora(r.faltam, AVISOS_DE_METAS_PADRAO.faltam),
       semana: r.semana !== false,
       atraso: r.atraso !== false,
       ...(fuso ? { fuso } : {}),

@@ -58,7 +58,7 @@ export async function POST(request: Request) {
         tag: a.tag,
         insistente: a.tipo === "hora",
       })),
-      ...avisosDeMetasDoMinuto(quadro, agora).map((a) => ({ ...a, url: "/?tela=metas" })),
+      ...avisosDeMetasDoMinuto(quadro, agora),
     ];
     if (avisos.length === 0) continue;
 

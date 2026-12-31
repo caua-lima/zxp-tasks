@@ -5,7 +5,7 @@ import { comUnidade, TODOS_OS_DIAS } from "./metas";
 import { passoQueFalta, ritmoDaMeta } from "./metas-do-ano";
 import { sincronizarQuadros } from "./sync-merge";
 import { migrateBoard } from "./task-migrations";
-import { AvisosDeMetas, Board, emptyBoard, Meta, MetaDoAno } from "./types";
+import { AvisosDeMetas, Board, emptyBoard, Meta, MetaDoAno, Task } from "./types";
 
 /** Relógio de Brasília; o servidor roda em UTC. */
 const br = (t: string) => new Date(`${t}:00-03:00`);
@@ -19,7 +19,7 @@ const quadro = (metas: Meta[], metasDoAno: MetaDoAno[] = [], avisosDeMetas?: Par
   ...emptyBoard(),
   metas,
   metasDoAno,
-  settings: { parallelTimers: false, ...(avisosDeMetas ? { avisosDeMetas: { faltam: "21:00", semana: true, atraso: true, ...avisosDeMetas } } : {}) },
+  settings: { parallelTimers: false, ...(avisosDeMetas ? { avisosDeMetas: { tarefas: "08:00", faltam: "21:00", semana: true, atraso: true, ...avisosDeMetas } } : {}) },
 });
 const titulos = (b: Board, t: string) => avisosDeMetasDoMinuto(b, br(t)).map((a) => a.titulo);
 
@@ -86,6 +86,40 @@ describe("aviso da noite", () => {
   });
 });
 
+describe("tarefas do dia", () => {
+  const tarefa = (id: string, over: Partial<Task> = {}): Task => ({
+    id, topicId: "p", title: id, description: "", status: "todo", priority: "medium", tags: [], checklist: [], dueDate: "2027-03-03",
+    createdAt: "2027-03-01T12:00:00.000Z", updatedAt: "2027-03-01T12:00:00.000Z", ...over,
+  });
+  const com = (tasks: Task[], metas: Meta[] = [], avisos?: Partial<AvisosDeMetas>): Board => ({
+    ...quadro(metas, [], avisos), tasks, topics: [{ id: "p", name: "P", color: "#fff", createdAt: "2027-01-01T12:00:00.000Z" }],
+  });
+
+  test("de manhã, às 8h, com as atrasadas na frente; sem nada, silêncio", () => {
+    const [a] = avisosDeMetasDoMinuto(com([tarefa("Fotos A4"), tarefa("Contrato", { dueDate: "2027-03-01" }), tarefa("Amanhã", { dueDate: "2027-03-04" })]), br("2027-03-03T08:00"));
+    assert.equal(a.titulo, "📋 2 tarefas para concluir hoje");
+    assert.equal(a.corpo, "Contrato (atrasada)\nFotos A4");
+    assert.equal(a.url, "/?tela=schedule");
+    assert.deepEqual(titulos(com([tarefa("Fotos A4")]), "2027-03-03T08:00"), ["📋 Para concluir hoje: Fotos A4"]);
+    assert.deepEqual(titulos(com([tarefa("Feita", { status: "done" })]), "2027-03-03T08:00"), []);
+    assert.deepEqual(titulos(com([tarefa("Fotos A4")], [], { tarefas: null }), "2027-03-03T08:00"), []);
+  });
+
+  test("à noite, tarefas e metas num aviso só, sem repetir as atrasadas", () => {
+    const [a, ...resto] = avisosDeMetasDoMinuto(com([tarefa("Fotos A4"), tarefa("Velha", { dueDate: "2027-03-01" })], [diaria("m")]), br("2027-03-03T21:00"));
+    assert.equal(resto.length, 0);
+    assert.equal(a.titulo, "📋 Faltam 1 tarefa e 1 meta hoje");
+    assert.equal(a.corpo, "Fotos A4\n📖 Ler: faltam 10 páginas");
+    assert.deepEqual(titulos(com([tarefa("Fotos A4")]), "2027-03-03T21:00"), ["📋 Falta hoje: Fotos A4"]);
+    assert.deepEqual(titulos(com([tarefa("Velha", { dueDate: "2027-03-01" })]), "2027-03-03T21:00"), []);
+  });
+
+  test("quem já tinha avisos salvos antes disto recebe o da manhã ligado", () => {
+    const antigo = { ...com([tarefa("Fotos A4")]), settings: { parallelTimers: false, avisosDeMetas: { faltam: null, semana: true, atraso: true } } };
+    assert.deepEqual(migrateBoard(antigo).settings.avisosDeMetas, { tarefas: "08:00", faltam: null, semana: true, atraso: true });
+  });
+});
+
 describe("resumo de domingo", () => {
   test("domingo às 19h, com o que falta primeiro", () => {
     const metas = [doAno("a", { feito: 4 }), doAno("b", { title: "Juntar R$ 10.000", alvo: 10000, feito: 2500 }), doAno("c", { title: "Viajar", alvo: 1 })];
@@ -135,7 +169,7 @@ describe("guardar e sincronizar", () => {
     const ler = (lembrete: unknown) => migrateBoard({ ...quadro([{ ...diaria("a"), lembrete } as Meta]) }).metas[0].lembrete;
     assert.deepEqual(ler({ hora: "21:30", dias: [1, 1, 5] }), { hora: "21:30", dias: [1, 5] });
     for (const ruim of [{ hora: "25:00", dias: [1] }, { hora: "21:30", dias: [] }, "21:30", null]) assert.equal(ler(ruim), undefined);
-    const avisos = { faltam: null, semana: false, atraso: true, fuso: "America/Manaus" };
+    const avisos = { tarefas: "07:30", faltam: null, semana: false, atraso: true, fuso: "America/Manaus" };
     assert.deepEqual(migrateBoard(quadro([], [], avisos)).settings.avisosDeMetas, avisos);
     assert.equal(migrateBoard(quadro([])).settings.avisosDeMetas, undefined);
   });
