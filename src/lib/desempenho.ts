@@ -1,5 +1,6 @@
 import { addDaysISO, localDayOf } from "./date-utils";
 import { diaDentroDaMeta } from "./metas";
+import { prazosCumpridos } from "./prazos";
 import { DiaDoRelatorio, feitoNoDia } from "./report";
 import { elapsedMs, plannedMs } from "./schedule";
 import { tempoDoBloco, unir } from "./tempo";
@@ -12,7 +13,7 @@ import { Board, ScheduleBlock } from "./types";
  * 3 horas e cumprido vale mais que um de 10 pela metade.
  */
 export interface ParteDaNota {
-  id: "plano" | "blocos" | "metas";
+  id: "plano" | "tarefas" | "blocos" | "metas";
   rotulo: string;
   feito: number;
   total: number;
@@ -27,7 +28,7 @@ export interface Desempenho {
   partes: ParteDaNota[];
 }
 
-const PESOS = { plano: 2, blocos: 1, metas: 1 };
+const PESOS = { plano: 2, tarefas: 2, blocos: 1, metas: 1 };
 
 export function desempenhoDoDia(board: Board, dia: string, agoraMs: number, comMetas = true): Desempenho {
   const trabalho = board.schedule.filter((b) => b.date === dia && !b.isBreak);
@@ -40,8 +41,11 @@ export function desempenhoDoDia(board: Board, dia: string, agoraMs: number, comM
   const cumprido = (b: ScheduleBlock) => (b.completedAt ? plannedMs(b) : Math.min(elapsedMs(b, agoraMs), plannedMs(b)));
   const soma = (f: (b: ScheduleBlock) => number) => comPlano.reduce((t, b) => t + f(b), 0);
 
+  const prazos = prazosCumpridos(board, dia);
+
   const partes = [
     { id: "plano" as const, rotulo: "Tempo planejado", feito: soma(cumprido), total: soma(plannedMs) },
+    { id: "tarefas" as const, rotulo: "Tarefas do dia", feito: prazos.feitas, total: prazos.total },
     { id: "blocos" as const, rotulo: "Blocos feitos", feito: trabalho.filter((b) => b.completedAt).length, total: trabalho.length },
     { id: "metas" as const, rotulo: "Metas do dia", feito: metas.filter((m) => (m.registros[dia] ?? 0) >= m.dailyTarget).length, total: metas.length },
   ]

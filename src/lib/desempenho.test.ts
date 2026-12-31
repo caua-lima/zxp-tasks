@@ -67,6 +67,17 @@ describe("nota do dia", () => {
     assert.equal(desempenhoDoDia(quadro([], { metas: [meta("c", 0)] }), DIA, AGORA, false).nota, null);
   });
 
+  test("tarefa que vencia no dia entra na nota com o mesmo peso do tempo", () => {
+    const t = (id: string, over: Partial<Task> = {}) => ({ id, topicId: "a", status: "todo", dueDate: DIA, createdAt: "", ...over }) as Task;
+    const b = quadro([bloco("10:00", "11:00")], {
+      topics: [{ id: "a" }] as Board["topics"],
+      tasks: [t("1", { status: "done", completedAt: em("18:00").toISOString() }), t("2"), t("3", { dueDate: "2026-12-24" })],
+    });
+    const d = desempenhoDoDia(b, DIA, AGORA);
+    assert.deepEqual(d.partes.map((p) => [p.id, p.fracao]), [["plano", 1], ["tarefas", 0.5], ["blocos", 1]]);
+    assert.equal(d.nota, 80);
+  });
+
   test("compara com o último dia que teve nota, pulando a folga", () => {
     const b = quadro([bloco("10:00", "11:00", {}, "2026-12-20"), bloco("10:00", "11:00")]);
     assert.deepEqual(notaAnterior(b, DIA, AGORA), { dia: "2026-12-20", nota: 100 });

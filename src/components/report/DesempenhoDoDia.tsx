@@ -5,6 +5,7 @@ import { duracaoPorExtenso } from "@/lib/cronograma";
 import { addDaysISO } from "@/lib/date-utils";
 import { desempenhoDoDia, horasTrabalhadas, linhaDoDia, nomeDaNota, notaAnterior, ParteDaNota } from "@/lib/desempenho";
 import { comUnidade, diaDentroDaMeta } from "@/lib/metas";
+import { paraConcluir } from "@/lib/prazos";
 import { montarRelatorio, tarefasConcluidasNoPeriodo } from "@/lib/report";
 import { elapsedMs, isRunning, plannedMs } from "@/lib/schedule";
 import { Board, ScheduleBlock } from "@/lib/types";
@@ -69,6 +70,9 @@ export function DesempenhoDoDia({
   // A tarefa que veio junto do bloco já está na lista por ele.
   const doBloco = new Set(feitos.map((b) => b.taskId));
   const tarefas = tarefasConcluidasNoPeriodo(board, dia, dia).filter(({ task }) => !doBloco.has(task.id));
+  // Venciam no dia e ficaram; a que tem bloco já está na lista por ele.
+  const doQueFicou = new Set(ficaram.map((b) => b.taskId));
+  const venceram = paraConcluir(board, dia, hoje).doDia.filter((t) => !doQueFicou.has(t.id));
   const metas = comMetas ? (board.metas ?? []).filter((m) => !m.archivedAt && diaDentroDaMeta(m, dia)) : [];
 
   const resumo = [
@@ -129,9 +133,9 @@ export function DesempenhoDoDia({
             <details className="mt-3 text-sm text-[var(--muted)]">
               <summary className="cursor-pointer py-2 marker:text-[var(--muted)] hover:text-[var(--foreground)]">Como a nota é feita</summary>
               <p>
-                O tempo planejado vale metade da nota; os blocos e as metas, um quarto cada. Se o dia não teve uma dessas partes, as outras
-                dividem o peso dela. Terminar um bloco antes do previsto conta como cumprido inteiro, e bloco sem tempo definido fica fora do
-                planejado.
+                O tempo planejado e as tarefas que venciam no dia pesam o dobro dos blocos e das metas. Se o dia não teve uma dessas partes, as
+                outras dividem o peso dela. Terminar um bloco antes do previsto conta como cumprido inteiro, e bloco sem tempo definido fica
+                fora do planejado. Tarefa concluída depois do dia não conta para ele, a não ser na madrugada, até as 5h.
               </p>
             </details>
           </div>
@@ -170,13 +174,16 @@ export function DesempenhoDoDia({
         </Secao>
 
         <div className="space-y-4">
-          <Secao titulo={emCurso ? "O que falta" : "O que ficou"} quantidade={ficaram.length}>
-            {ficaram.length === 0 ? (
-              <Vazio>{blocos.length > 0 ? "Nada: todos os blocos foram concluídos." : "Nenhum bloco neste dia."}</Vazio>
+          <Secao titulo={emCurso ? "O que falta" : "O que ficou"} quantidade={ficaram.length + venceram.length}>
+            {ficaram.length + venceram.length === 0 ? (
+              <Vazio>{blocos.length + tarefas.length > 0 ? "Nada: tudo o que era do dia foi concluído." : "Nenhum bloco nem tarefa com prazo neste dia."}</Vazio>
             ) : (
               <ul className="divide-y divide-[var(--border)]">
                 {ficaram.map((b) => (
                   <Linha key={b.id} titulo={b.title} detalhes={[situacao(b, emCurso), nomeDoProjeto(b.topicId), tempoDoBlocoEmTexto(b, agora)]} />
+                ))}
+                {venceram.map((t) => (
+                  <Linha key={t.id} titulo={t.title} detalhes={[emCurso ? "Vence hoje" : "Vencia neste dia", nomeDoProjeto(t.topicId)]} />
                 ))}
               </ul>
             )}
