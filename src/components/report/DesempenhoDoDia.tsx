@@ -135,7 +135,8 @@ export function DesempenhoDoDia({
               <p>
                 O tempo planejado e as tarefas que venciam no dia pesam o dobro dos blocos e das metas. Se o dia não teve uma dessas partes, as
                 outras dividem o peso dela. Terminar um bloco antes do previsto conta como cumprido inteiro, e bloco sem tempo definido fica
-                fora do planejado. Tarefa concluída depois do dia não conta para ele, a não ser na madrugada, até as 5h.
+                fora do planejado. Tarefa atrasada conta no dia em que vencia: concluída depois,
+                não muda a nota, a não ser na madrugada seguinte, até as 5h.
               </p>
             </details>
           </div>
