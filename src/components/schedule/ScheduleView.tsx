@@ -179,7 +179,9 @@ export function ScheduleView({ onVerNoQuadro }: { onVerNoQuadro: (topicId: strin
   const relogioNoAlto = (!!destaque && isRunning(destaque)) || fila.tambemCorrendo.length > 0;
   const paraConcluir = (
     <ParaConcluir
-      key={date}
+      // Chave fixa: mudar de lugar, ou o dia virar, não pode fechar a tarefa
+      // que está sendo editada.
+      key="para-concluir"
       date={date}
       blocosNaTela={[...naTela, ...deOutrosDias]}
       aoIniciar={acompanhar}
