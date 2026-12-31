@@ -867,6 +867,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           {
             topicId: topico.id,
             title: title.trim(),
+            // Toda tarefa tem prazo, e o desta é o dia em que foi planejada.
+            dueDate: date,
             // Bloco registrado depois já nasce feito dos dois lados: separar
             // obrigaria a marcar de novo no projeto o que já aconteceu.
             status: opcoes?.jaFeito ? "done" : "todo",

@@ -21,6 +21,7 @@ import {
   formatEstimate,
 } from "@/lib/priority";
 import { execucoesPorTarefa } from "@/lib/task-execution";
+import { CampoDePrazo } from "./shared/CampoDePrazo";
 import { Modal } from "./shared/Modal";
 import { ConfirmDialog } from "./shared/ConfirmDialog";
 import { useToast } from "./shared/Toast";
@@ -82,6 +83,7 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
     topics,
     metas,
     schedule,
+    today,
     addTask,
     updateTask,
     trashTask,
@@ -125,6 +127,7 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
   const [mostrarMetas, setMostrarMetas] = useState((task?.metaIds ?? []).length > 0);
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [titleError, setTitleError] = useState(false);
+  const [prazoError, setPrazoError] = useState(false);
   const [priceText, setPriceText] = useState(
     task?.priceParts ?? (task?.priceCents !== undefined ? centsToInput(task.priceCents) : "")
   );
@@ -204,6 +207,8 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
   const metasAtivas = metas.filter((m) => !m.archivedAt);
   const kind = topicKind(selectedTopic);
   const wishlist = kind === "wishlist";
+  // Desejo não vence, e tarefa antiga já feita não precisa ganhar um prazo agora.
+  const exigePrazo = !wishlist && !(task?.status === "done" && status === "done");
   const preco = priceText.trim() === "" ? null : parseValorComposto(priceText);
   const priceInvalid = priceText.trim() !== "" && preco === null;
   // Só vale mostrar a conta quando ela realmente foi uma conta.
@@ -211,8 +216,13 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim()) {
-      setTitleError(true);
+    const semTitulo = !title.trim();
+    const semPrazo = exigePrazo && !dueDate;
+    setTitleError(semTitulo);
+    setPrazoError(semPrazo);
+    if (semTitulo || semPrazo) {
+      // No celular o campo que faltou pode estar fora da vista.
+      document.getElementById(semTitulo ? "task-title" : "task-due")?.focus();
       return;
     }
     if (!topicId) return;
@@ -387,7 +397,7 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          <div className={`grid grid-cols-2 gap-3 ${wishlist ? "sm:grid-cols-3" : ""}`}>
             <div>
               <label htmlFor="task-status" className="rotulo">
                 Situação
@@ -420,19 +430,35 @@ export function TaskModal({ task, defaultTopicId, defaultStatus, onClose }: Task
                 ))}
               </select>
             </div>
-            <div className="col-span-2 sm:col-span-1">
-              <label htmlFor="task-due" className="rotulo">
-                {wishlist ? "Comprar até" : "Prazo"}
-              </label>
-              <input
-                id="task-due"
-                type="date"
-                value={dueDate ?? ""}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="campo"
-              />
-            </div>
+            {wishlist && (
+              <div className="col-span-2 sm:col-span-1">
+                <label htmlFor="task-due" className="rotulo">
+                  Comprar até
+                </label>
+                <input id="task-due" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="campo" />
+              </div>
+            )}
           </div>
+          {!wishlist && (
+            <div role="group" aria-label="Prazo">
+              <p className="rotulo">Precisa ser concluída em</p>
+              <CampoDePrazo
+                id="task-due"
+                valor={dueDate}
+                hoje={today}
+                comErro={prazoError}
+                aoMudar={(dia) => {
+                  setDueDate(dia);
+                  setPrazoError(false);
+                }}
+              />
+              {prazoError && (
+                <p id="task-due-erro" role="alert" className="mt-1.5 text-xs text-[var(--danger)]">
+                  Escolha o dia pra salvar. Toda tarefa precisa de um prazo.
+                </p>
+              )}
+            </div>
+          )}
           {task?.status === "done" && status === "doing" && !wishlist && (
             <p className="text-sm text-[var(--gelo)]">Ao salvar, a tarefa reabre e o cronômetro volta a contar.</p>
           )}
